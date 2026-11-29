@@ -4,6 +4,7 @@
       拾光<span class="sub">校园二手书</span>
     </div>
     <div class="actions">
+      <el-button text size="small" @click="$router.push('/wants')">求购专区</el-button>
       <el-button type="primary" plain size="small" @click="$router.push('/publish')">发布书籍</el-button>
       <template v-if="user">
         <el-button text size="small" @click="$router.push('/favorites')">我的收藏</el-button>
@@ -31,6 +32,8 @@ const route = useRoute()
 const user = ref(null)
 const unreadCount = ref(0)
 let pollTimer = null
+let ws = null
+let reconnectTimer = null
 
 function refreshUser() {
   const raw = localStorage.getItem('user')
@@ -50,6 +53,71 @@ async function fetchUnreadCount() {
   }
 }
 
+function closeWebSocket() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
+  if (ws) {
+    ws.onclose = null
+    ws.close()
+    ws = null
+  }
+}
+
+function connectWebSocket() {
+  const token = localStorage.getItem('token')
+  if (!token) {
+    closeWebSocket()
+    return
+  }
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+    return
+  }
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const url = `${proto}//${location.host}/api/ws/messages?token=${encodeURIComponent(token)}`
+  try {
+    ws = new WebSocket(url)
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data)
+        if (msg.type === 'UNREAD_COUNT') {
+          unreadCount.value = msg.unreadCount || 0
+          if (msg.preview) {
+            ElMessage.info(`收到新留言：${msg.preview}`)
+          }
+        }
+      } catch {
+        // 忽略非 JSON 心跳帧
+      }
+    }
+    ws.onclose = () => {
+      ws = null
+      if (localStorage.getItem('token')) {
+        reconnectTimer = setTimeout(connectWebSocket, 10000)
+      }
+    }
+  } catch {
+    // 降级依赖兜底轮询
+  }
+}
+
+function handleStorageSync(event) {
+  if (event.key === 'token' || event.key === 'user') {
+    refreshUser()
+    if (!localStorage.getItem('token')) {
+      unreadCount.value = 0
+      closeWebSocket()
+      if (route.meta.auth) {
+        router.replace('/login')
+      }
+    } else {
+      fetchUnreadCount()
+      connectWebSocket()
+    }
+  }
+}
+
 async function handleLogout() {
   try {
     if (localStorage.getItem('token')) {
@@ -62,6 +130,7 @@ async function handleLogout() {
     localStorage.removeItem('user')
     user.value = null
     unreadCount.value = 0
+    closeWebSocket()
     ElMessage.success('已退出登录')
     router.push('/')
   }
@@ -72,19 +141,28 @@ watch(
   () => {
     refreshUser()
     fetchUnreadCount()
+    connectWebSocket()
   }
 )
 
 onMounted(() => {
   refreshUser()
   fetchUnreadCount()
-  pollTimer = setInterval(fetchUnreadCount, 30000)
+  connectWebSocket()
+  pollTimer = setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      fetchUnreadCount()
+    }
+  }, 30000)
   window.addEventListener('unread-updated', fetchUnreadCount)
+  window.addEventListener('storage', handleStorageSync)
 })
 
 onUnmounted(() => {
   if (pollTimer) clearInterval(pollTimer)
+  closeWebSocket()
   window.removeEventListener('unread-updated', fetchUnreadCount)
+  window.removeEventListener('storage', handleStorageSync)
 })
 </script>
 

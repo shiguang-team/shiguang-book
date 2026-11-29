@@ -10,7 +10,9 @@ import com.shiguang.book.entity.User;
 import com.shiguang.book.mapper.BookMapper;
 import com.shiguang.book.mapper.MessageMapper;
 import com.shiguang.book.mapper.UserMapper;
+import com.shiguang.book.websocket.MessageWebSocketHandler;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -29,6 +31,9 @@ public class MessageService {
     private final MessageMapper messageMapper;
     private final BookMapper bookMapper;
     private final UserMapper userMapper;
+
+    @Autowired(required = false)
+    private MessageWebSocketHandler messageWebSocketHandler;
 
     /** 某本书下的留言（公开，未登录也能看） */
     public List<Message> listByBook(Long bookId) {
@@ -62,6 +67,11 @@ public class MessageService {
         messageMapper.insert(m);
 
         fillSender(Collections.singletonList(m));
+
+        if (messageWebSocketHandler != null) {
+            long unread = unreadCount(book.getSellerId());
+            messageWebSocketHandler.pushUnreadUpdate(book.getSellerId(), unread, m.getContent());
+        }
         return m;
     }
 
@@ -99,6 +109,9 @@ public class MessageService {
                 .eq(Message::getReceiverId, uid)
                 .eq(Message::getIsRead, 0)
                 .set(Message::getIsRead, 1));
+        if (messageWebSocketHandler != null) {
+            messageWebSocketHandler.pushUnreadUpdate(uid, 0L, null);
+        }
     }
 
     private void fillSender(List<Message> list) {

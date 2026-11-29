@@ -13,9 +13,9 @@
 
     <groupId>com.shiguang</groupId>
     <artifactId>shiguang-book</artifactId>
-    <version>0.1.0</version>
+    <version>0.3.0</version>
     <name>shiguang-book</name>
-    <description>拾光 · 校园二手书交易平台（Alpha v0.1）</description>
+    <description>拾光 · 校园二手书交易平台（Beta v0.3）</description>
 
     <properties>
         <java.version>17</java.version>
@@ -27,6 +27,10 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -85,7 +89,7 @@
         </dependency>
     </dependencies>
 
-<build>
+    <build>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

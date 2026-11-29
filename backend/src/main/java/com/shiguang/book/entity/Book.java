@@ -20,7 +20,7 @@ public class Book {
 
     private String title;
 
-    /** 教材 / 考研 / 课外 / 其他 */
+    /** 分类：教材 / 考研 / 课外 / 其他 */
     private String category;
 
     /** 成色 1-10（10 成新） */
@@ -30,8 +30,17 @@ public class Book {
 
     private String description;
 
-    /** 封面图相对地址，如 /files/xxx.jpg */
+    /** 首图相对地址，如 /files/xxx.jpg */
     private String cover;
+
+    /** 多图封面地址，英文逗号分隔（最多5张） */
+    private String images;
+
+    /** ISBN 编号（10或13位） */
+    private String isbn;
+
+    /** 作者 */
+    private String author;
 
     private Long sellerId;
 

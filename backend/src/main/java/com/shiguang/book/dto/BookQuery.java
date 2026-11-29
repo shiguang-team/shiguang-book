@@ -12,6 +12,7 @@ public class BookQuery {
     private Integer size = 12;
     private String keyword;
     private String category;
+    private String dept;
     private BigDecimal minPrice;
     private BigDecimal maxPrice;
     /** newest / priceAsc / priceDesc / conditionDesc */

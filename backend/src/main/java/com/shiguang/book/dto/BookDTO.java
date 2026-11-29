@@ -35,4 +35,13 @@ public class BookDTO {
     private String description;
 
     private String cover;
+
+    @Size(max = 1200, message = "图片列表过长")
+    private String images;
+
+    @Size(max = 20, message = "ISBN 最多 20 个字符")
+    private String isbn;
+
+    @Size(max = 60, message = "作者最多 60 个字")
+    private String author;
 }

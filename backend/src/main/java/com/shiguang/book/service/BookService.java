@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -31,13 +32,28 @@ public class BookService {
 
     /** 首页列表 / 多条件分页检索 */
     public Page<Book> page(BookQuery q) {
+        int pageNo = q.getPage() == null || q.getPage() < 1 ? 1 : q.getPage();
+        int pageSize = q.getSize() == null || q.getSize() < 1 || q.getSize() > 50 ? 12 : q.getSize();
+
         LambdaQueryWrapper<Book> w = new LambdaQueryWrapper<>();
         if (q.getOnlyOnSale() == null || q.getOnlyOnSale() == 1) {
             w.eq(Book::getStatus, 1);
         }
+        if (StringUtils.hasText(q.getDept())) {
+            List<User> deptUsers = userMapper.selectList(
+                    new LambdaQueryWrapper<User>().eq(User::getDept, q.getDept().trim()));
+            if (deptUsers == null || deptUsers.isEmpty()) {
+                return new Page<>(pageNo, pageSize);
+            }
+            Set<Long> uids = deptUsers.stream().map(User::getId).collect(Collectors.toSet());
+            w.in(Book::getSellerId, uids);
+        }
         if (StringUtils.hasText(q.getKeyword())) {
             String kw = q.getKeyword().trim();
-            w.and(x -> x.like(Book::getTitle, kw).or().like(Book::getDescription, kw));
+            w.and(x -> x.like(Book::getTitle, kw)
+                    .or().like(Book::getDescription, kw)
+                    .or().like(Book::getAuthor, kw)
+                    .or().like(Book::getIsbn, kw));
         }
         if (StringUtils.hasText(q.getCategory())) {
             w.eq(Book::getCategory, q.getCategory().trim());
@@ -55,8 +71,6 @@ public class BookService {
             default -> w.orderByDesc(Book::getCreatedAt);
         }
 
-        int pageNo = q.getPage() == null || q.getPage() < 1 ? 1 : q.getPage();
-        int pageSize = q.getSize() == null || q.getSize() < 1 || q.getSize() > 50 ? 12 : q.getSize();
         Page<Book> page = bookMapper.selectPage(new Page<>(pageNo, pageSize), w);
         fillSeller(page.getRecords());
         return page;
@@ -139,7 +153,28 @@ public class BookService {
         book.setConditionLevel(dto.getConditionLevel());
         book.setPrice(dto.getPrice());
         book.setDescription(dto.getDescription());
-        book.setCover(dto.getCover());
+
+        String normalizedImages = null;
+        if (StringUtils.hasText(dto.getImages())) {
+            List<String> imgList = Arrays.stream(dto.getImages().split(","))
+                    .map(String::trim)
+                    .filter(StringUtils::hasText)
+                    .limit(5)
+                    .collect(Collectors.toList());
+            if (!imgList.isEmpty()) {
+                normalizedImages = String.join(",", imgList);
+            }
+        }
+        String cover = StringUtils.hasText(dto.getCover()) ? dto.getCover().trim() : null;
+        if (cover == null && normalizedImages != null) {
+            cover = normalizedImages.split(",")[0];
+        } else if (cover != null && normalizedImages == null) {
+            normalizedImages = cover;
+        }
+        book.setCover(cover);
+        book.setImages(normalizedImages);
+        book.setAuthor(StringUtils.hasText(dto.getAuthor()) ? dto.getAuthor().trim() : null);
+        book.setIsbn(StringUtils.hasText(dto.getIsbn()) ? dto.getIsbn().replaceAll("[\\s-]+", "") : null);
     }
 
     /** 批量回填卖家昵称/院系，避免 N+1 查询 */

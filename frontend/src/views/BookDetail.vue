@@ -1,9 +1,16 @@
 <template>
   <el-card v-if="book" shadow="never" class="detail">
     <div class="head">
-      <div class="cover">
-        <img v-if="book.cover" :src="book.cover" alt="" />
-        <span v-else>{{ book.title.slice(0, 2) }}</span>
+      <div class="cover-wrap">
+        <el-carousel v-if="gallery.length > 1" height="220px" indicator-position="outside">
+          <el-carousel-item v-for="(img, idx) in gallery" :key="img + idx">
+            <img :src="img" alt="" class="carousel-img" />
+          </el-carousel-item>
+        </el-carousel>
+        <div v-else class="cover">
+          <img v-if="gallery.length === 1" :src="gallery[0]" alt="" />
+          <span v-else>{{ book.title.slice(0, 2) }}</span>
+        </div>
       </div>
       <div class="info">
         <div class="title-row">
@@ -27,6 +34,8 @@
           <el-descriptions-item label="成色">{{ book.conditionLevel }} 成新</el-descriptions-item>
           <el-descriptions-item label="卖家">{{ book.sellerNickname }}</el-descriptions-item>
           <el-descriptions-item label="院系">{{ book.sellerDept }}</el-descriptions-item>
+          <el-descriptions-item v-if="book.author" label="作者">{{ book.author }}</el-descriptions-item>
+          <el-descriptions-item v-if="book.isbn" label="ISBN">{{ book.isbn }}</el-descriptions-item>
         </el-descriptions>
         <p class="desc">{{ book.description || '卖家没有写描述' }}</p>
       </div>
@@ -59,7 +68,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '../api'
@@ -73,6 +82,15 @@ const content = ref('')
 const isFav = ref(false)
 const favLoading = ref(false)
 const isMobile = ref(window.innerWidth <= 640)
+
+const gallery = computed(() => {
+  if (!book.value) return []
+  if (book.value.images) {
+    const arr = book.value.images.split(',').map((s) => s.trim()).filter(Boolean)
+    if (arr.length > 0) return arr
+  }
+  return book.value.cover ? [book.value.cover] : []
+})
 
 function handleResize() {
   isMobile.value = window.innerWidth <= 640
@@ -141,9 +159,13 @@ onUnmounted(() => {
   display: flex;
   gap: 20px;
 }
+.cover-wrap {
+  width: 190px;
+  flex: none;
+}
 .cover {
-  width: 160px;
-  height: 200px;
+  width: 190px;
+  height: 220px;
   border-radius: 8px;
   background: #f2f3f5;
   display: flex;
@@ -152,12 +174,13 @@ onUnmounted(() => {
   font-size: 34px;
   color: #c0392b;
   overflow: hidden;
-  flex: none;
 }
-.cover img {
+.cover img,
+.carousel-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 8px;
 }
 .info {
   flex: 1;
@@ -215,9 +238,10 @@ onUnmounted(() => {
   .head {
     flex-direction: column;
   }
+  .cover-wrap,
   .cover {
     width: 100%;
-    height: 180px;
+    height: 200px;
   }
 }
 </style>

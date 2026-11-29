@@ -4,17 +4,20 @@
       <div class="filter-row">
         <el-input
           v-model="query.keyword"
-          placeholder="搜索书名或描述，如「数据结构」"
+          placeholder="搜索书名、作者、ISBN 或描述"
           clearable
           class="kw-input"
           @keyup.enter="reload"
         />
-        <el-select v-model="query.category" placeholder="全部分类" clearable style="width: 120px" @change="reload">
+        <el-select v-model="query.category" placeholder="全部分类" clearable style="width: 115px" @change="reload">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-input-number v-model="query.minPrice" :min="0" :controls="false" placeholder="最低价" style="width: 95px" />
+        <el-select v-model="query.dept" placeholder="全部院系" clearable style="width: 135px" @change="reload">
+          <el-option v-for="d in depts" :key="d" :label="d" :value="d" />
+        </el-select>
+        <el-input-number v-model="query.minPrice" :min="0" :controls="false" placeholder="最低价" style="width: 88px" />
         <span class="dash">-</span>
-        <el-input-number v-model="query.maxPrice" :min="0" :controls="false" placeholder="最高价" style="width: 95px" />
+        <el-input-number v-model="query.maxPrice" :min="0" :controls="false" placeholder="最高价" style="width: 88px" />
         <el-select v-model="query.sort" style="width: 135px" @change="reload">
           <el-option label="最新发布" value="newest" />
           <el-option label="价格从低到高" value="priceAsc" />
@@ -26,12 +29,24 @@
       </div>
     </el-card>
 
-    <el-empty v-if="!loading && list.length === 0" description="还没有符合条件的书，换个关键词试试" />
+    <div v-if="loading" class="grid">
+      <el-card v-for="n in 8" :key="n" shadow="never" class="item">
+        <el-skeleton animated>
+          <template #template>
+            <el-skeleton-item variant="image" style="width: 100%; height: 120px; border-radius: 6px" />
+            <el-skeleton-item variant="h3" style="width: 75%; margin-top: 12px" />
+            <el-skeleton-item variant="text" style="width: 50%; margin-top: 8px" />
+          </template>
+        </el-skeleton>
+      </el-card>
+    </div>
 
-    <div class="grid">
+    <el-empty v-else-if="list.length === 0" description="还没有符合条件的书，换个关键词试试" />
+
+    <div v-else class="grid">
       <el-card v-for="b in list" :key="b.id" shadow="hover" class="item" @click="go(b.id)">
         <div class="cover">
-          <img v-if="b.cover" :src="b.cover" alt="" />
+          <img v-if="b.cover" :src="b.cover" loading="lazy" alt="" />
           <span v-else>{{ b.title.slice(0, 2) }}</span>
         </div>
         <div class="title">{{ b.title }}</div>
@@ -67,11 +82,21 @@ import request from '../api'
 
 const router = useRouter()
 const categories = ['教材', '考研', '课外', '其他']
+const depts = ['计算机学院', '软件学院', '信息工程学院']
 const list = ref([])
 const total = ref(0)
 const loading = ref(false)
 const isMobile = ref(window.innerWidth <= 640)
-const query = ref({ page: 1, size: 12, keyword: '', category: '', minPrice: null, maxPrice: null, sort: 'newest' })
+const query = ref({
+  page: 1,
+  size: 12,
+  keyword: '',
+  category: '',
+  dept: '',
+  minPrice: null,
+  maxPrice: null,
+  sort: 'newest'
+})
 
 function handleResize() {
   isMobile.value = window.innerWidth <= 640
@@ -104,7 +129,16 @@ function onPage(p) {
 }
 
 function reset() {
-  query.value = { page: 1, size: 12, keyword: '', category: '', minPrice: null, maxPrice: null, sort: 'newest' }
+  query.value = {
+    page: 1,
+    size: 12,
+    keyword: '',
+    category: '',
+    dept: '',
+    minPrice: null,
+    maxPrice: null,
+    sort: 'newest'
+  }
   load()
 }
 
@@ -133,7 +167,7 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 .kw-input {
-  width: 260px;
+  width: 220px;
 }
 .dash {
   color: #c0c4cc;

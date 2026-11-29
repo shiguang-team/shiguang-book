@@ -1,4 +1,4 @@
-name: Java CI with Maven (Unit Tests)
+name: Shiguang CI (Backend Unit Tests + Frontend Build)
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [ "main" ]
 
 jobs:
-  unit-test:
+  backend-unit-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -21,3 +21,18 @@ jobs:
       - name: Run JUnit 5 Unit Tests
         working-directory: ./backend
         run: mvn test -B
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install & Build Frontend
+        working-directory: ./frontend
+        run: |
+          npm install
+          npm run build

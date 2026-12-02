@@ -33,6 +33,7 @@ cmd /c "docker exec -i shiguang-mysql mysql -uroot -proot --default-character-se
 docker exec shiguang-backend mkdir -p /app/upload/demo
 docker cp deploy/demo-assets/. shiguang-backend:/app/upload/demo/
 docker exec shiguang-backend chmod -R 755 /app/upload/demo
+
 > ```
 
 ---

@@ -54,7 +54,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api'
 
@@ -69,6 +69,16 @@ const pagedBooks = computed(() => {
   const start = (bookPage.value - 1) * pageSize
   return myBooks.value.slice(start, start + pageSize)
 })
+
+watch(
+  () => myBooks.value.length,
+  (len) => {
+    const maxPage = Math.max(1, Math.ceil(len / pageSize))
+    if (bookPage.value > maxPage) {
+      bookPage.value = maxPage
+    }
+  }
+)
 
 async function load() {
   myBooks.value = await request.get('/books/mine')

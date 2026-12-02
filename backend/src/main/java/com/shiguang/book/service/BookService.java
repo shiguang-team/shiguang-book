@@ -136,6 +136,31 @@ public class BookService {
         return list;
     }
 
+/** 动态获取当前在售书籍涉及的卖家院系列表（去重排序） */
+    public List<String> listDepts() {
+        List<Book> onSaleBooks = bookMapper.selectList(
+                new LambdaQueryWrapper<Book>()
+                        .select(Book::getSellerId)
+                        .eq(Book::getStatus, 1));
+        if (onSaleBooks == null || onSaleBooks.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<Long> sellerIds = onSaleBooks.stream()
+                .map(Book::getSellerId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (sellerIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return userMapper.selectBatchIds(sellerIds).stream()
+                .map(User::getDept)
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
     private Book mustOwn(Long uid, Long id) {
         Book book = bookMapper.selectById(id);
         if (book == null) {
@@ -152,7 +177,7 @@ public class BookService {
         book.setCategory(dto.getCategory());
         book.setConditionLevel(dto.getConditionLevel());
         book.setPrice(dto.getPrice());
-        book.setDescription(dto.getDescription());
+        book.setDescription(StringUtils.hasText(dto.getDescription()) ? dto.getDescription().trim() : null);
 
         String normalizedImages = null;
         if (StringUtils.hasText(dto.getImages())) {

@@ -35,6 +35,12 @@ public class BookController {
         return Result.ok(bookService.page(query));
     }
 
+    /** 当前在售书籍涉及的院系列表：无需登录 */
+    @GetMapping("/depts")
+    public Result<List<String>> depts() {
+        return Result.ok(bookService.listDepts());
+    }
+
     /** 书籍详情：无需登录，已下架书籍也可浏览 */
     @GetMapping("/{id}")
     public Result<Book> detail(@PathVariable Long id) {

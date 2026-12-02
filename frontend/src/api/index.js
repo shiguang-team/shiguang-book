@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import router from '../router'
 
 const request = axios.create({ baseURL: '/api', timeout: 10000 })
 
@@ -25,10 +26,16 @@ request.interceptors.response.use(
     const status = error.response && error.response.status
     const msg = (error.response && error.response.data && error.response.data.message) || '网络异常'
     if (status === 401) {
+      const hadToken = !!localStorage.getItem('token')
       localStorage.removeItem('token')
       localStorage.removeItem('user')
-      if (!location.pathname.startsWith('/login')) {
-        location.href = '/login'
+      window.dispatchEvent(new Event('auth-changed'))
+      if (hadToken) {
+        ElMessage.warning(msg || '登录已过期，请重新登录')
+        const current = router.currentRoute.value
+        if (current.meta?.auth && current.path !== '/login') {
+          router.replace({ path: '/login', query: { redirect: current.fullPath } })
+        }
       }
     } else {
       ElMessage.error(msg)

@@ -118,6 +118,14 @@ function handleStorageSync(event) {
   }
 }
 
+function handleAuthChanged() {
+  refreshUser()
+  if (!localStorage.getItem('token')) {
+    unreadCount.value = 0
+    closeWebSocket()
+  }
+}
+
 async function handleLogout() {
   try {
     if (localStorage.getItem('token')) {
@@ -156,6 +164,7 @@ onMounted(() => {
   }, 30000)
   window.addEventListener('unread-updated', fetchUnreadCount)
   window.addEventListener('storage', handleStorageSync)
+  window.addEventListener('auth-changed', handleAuthChanged)
 })
 
 onUnmounted(() => {
@@ -163,6 +172,7 @@ onUnmounted(() => {
   closeWebSocket()
   window.removeEventListener('unread-updated', fetchUnreadCount)
   window.removeEventListener('storage', handleStorageSync)
+  window.removeEventListener('auth-changed', handleAuthChanged)
 })
 </script>
 

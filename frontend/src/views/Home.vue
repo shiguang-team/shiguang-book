@@ -12,7 +12,8 @@
         <el-select v-model="query.category" placeholder="全部分类" clearable style="width: 115px" @change="reload">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="query.dept" placeholder="全部院系" clearable style="width: 135px" @change="reload">
+        <el-select v-model="query.dept" placeholder="全部院系" clearable filterable allow-create default-first-option style="width: 150px" @change="reload"
+>
           <el-option v-for="d in depts" :key="d" :label="d" :value="d" />
         </el-select>
         <el-input-number v-model="query.minPrice" :min="0" :controls="false" placeholder="最低价" style="width: 88px" />
@@ -82,7 +83,7 @@ import request from '../api'
 
 const router = useRouter()
 const categories = ['教材', '考研', '课外', '其他']
-const depts = ['计算机学院', '软件学院', '信息工程学院']
+const depts = ref([])
 const list = ref([])
 const total = ref(0)
 const loading = ref(false)
@@ -97,6 +98,14 @@ const query = ref({
   maxPrice: null,
   sort: 'newest'
 })
+
+async function loadDepts() {
+  try {
+    depts.value = (await request.get('/books/depts')) || []
+  } catch {
+    depts.value = []
+  }
+}
 
 function handleResize() {
   isMobile.value = window.innerWidth <= 640
@@ -139,6 +148,7 @@ function reset() {
     maxPrice: null,
     sort: 'newest'
   }
+  loadDepts()
   load()
 }
 
@@ -147,6 +157,7 @@ function go(id) {
 }
 
 onMounted(() => {
+  loadDepts()
   load()
   window.addEventListener('resize', handleResize)
 })

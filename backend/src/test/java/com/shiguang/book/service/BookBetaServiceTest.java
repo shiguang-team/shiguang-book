@@ -98,4 +98,62 @@ public class BookBetaServiceTest {
         assertEquals(1, res.getTotal());
         assertEquals("计算机学院", res.getRecords().get(0).getSellerDept());
     }
+
+    @Test
+    void testUpdateClearsBlankOptionalFieldsToNull() {
+        Book existing = new Book();
+        existing.setId(10L);
+        existing.setSellerId(1L);
+        existing.setCover("/files/old.jpg");
+        existing.setImages("/files/old.jpg");
+        existing.setAuthor("原作者");
+        existing.setIsbn("9787111544937");
+        existing.setDescription("旧描述");
+        when(bookMapper.selectById(10L)).thenReturn(existing);
+
+        BookDTO dto = new BookDTO();
+        dto.setTitle("高数");
+        dto.setCategory("教材");
+        dto.setConditionLevel(9);
+        dto.setPrice(new BigDecimal("15.00"));
+        dto.setCover("");
+        dto.setImages("");
+        dto.setAuthor("   ");
+        dto.setIsbn("");
+        dto.setDescription("  ");
+
+        Book updated = bookService.update(1L, 10L, dto);
+        assertNull(updated.getCover());
+        assertNull(updated.getImages());
+        assertNull(updated.getAuthor());
+        assertNull(updated.getIsbn());
+        assertNull(updated.getDescription());
+        verify(bookMapper).updateById(existing);
+    }
+
+    @Test
+    void testListDeptsReturnsDistinctSortedDepts() {
+        Book b1 = new Book();
+        b1.setSellerId(1L);
+        Book b2 = new Book();
+        b2.setSellerId(2L);
+        Book b3 = new Book();
+        b3.setSellerId(3L);
+
+        User u1 = new User();
+        u1.setId(1L);
+        u1.setDept("软件学院");
+        User u2 = new User();
+        u2.setId(2L);
+        u2.setDept("计算机学院");
+        User u3 = new User();
+        u3.setId(3L);
+        u3.setDept("软件学院");
+
+        when(bookMapper.selectList(any())).thenReturn(List.of(b1, b2, b3));
+        when(userMapper.selectBatchIds(any())).thenReturn(List.of(u1, u2, u3));
+
+        List<String> depts = bookService.listDepts();
+        assertEquals(List.of("计算机学院", "软件学院"), depts);
+    }
 }

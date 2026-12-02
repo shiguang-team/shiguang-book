@@ -26,13 +26,14 @@ services:
       mysql:
         condition: service_healthy
     environment:
+      TZ: Asia/Shanghai
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_DB: shiguang
       MYSQL_USER: root
       MYSQL_PWD: root
       UPLOAD_DIR: /app/upload
-      JAVA_OPTS: -Xmx512m
+      JAVA_OPTS: -Xmx512m -Duser.timezone=Asia/Shanghai
     volumes:
       - upload-data:/app/upload
 

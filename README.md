@@ -29,10 +29,10 @@ bash deploy/reset-demo.sh
 ```
 > Windows PowerShell 环境下可执行：
 > ```powershell
-> cmd /c "docker exec -i shiguang-mysql mysql -uroot -proot --default-character-set=utf8mb4 shiguang < db\reset_demo_data.sql"
-> docker exec shiguang-backend mkdir -p /app/upload/demo
-> docker cp deploy/demo-assets/. shiguang-backend:/app/upload/demo/
-> docker exec shiguang-backend chmod -R 755 /app/upload/demo
+cmd /c "docker exec -i shiguang-mysql mysql -uroot -proot --default-character-set=utf8mb4 shiguang < db\reset_demo_data.sql"
+docker exec shiguang-backend mkdir -p /app/upload/demo
+docker cp deploy/demo-assets/. shiguang-backend:/app/upload/demo/
+docker exec shiguang-backend chmod -R 755 /app/upload/demo
 > ```
 
 ---

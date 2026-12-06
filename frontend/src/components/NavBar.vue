@@ -4,6 +4,7 @@
       拾光<span class="sub">校园二手书</span>
     </div>
     <div class="actions">
+      <el-button text size="small" @click="toggleTheme">{{ isDark ? '浅色模式' : '深色模式' }}</el-button>
       <el-button text size="small" @click="$router.push('/wants')">求购专区</el-button>
       <el-button type="primary" plain size="small" @click="$router.push('/publish')">发布书籍</el-button>
       <template v-if="user">
@@ -34,6 +35,14 @@ const unreadCount = ref(0)
 let pollTimer = null
 let ws = null
 let reconnectTimer = null
+
+const isDark = ref(localStorage.getItem('theme') === 'dark')
+
+function toggleTheme() {
+  isDark.value = !isDark.value
+  document.documentElement.classList.toggle('dark', isDark.value)
+  localStorage.setItem('theme', isDark.value ? 'dark' : 'light')
+}
 
 function refreshUser() {
   const raw = localStorage.getItem('user')
@@ -186,8 +195,8 @@ onUnmounted(() => {
   min-height: 60px;
   height: auto;
   padding: 8px 16px;
-  background: #fff;
-  border-bottom: 1px solid #ebeef5;
+  background: var(--sg-card-bg);
+  border-bottom: 1px solid var(--sg-border);
 }
 .brand {
   font-size: 20px;

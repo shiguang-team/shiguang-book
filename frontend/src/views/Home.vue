@@ -12,8 +12,7 @@
         <el-select v-model="query.category" placeholder="全部分类" clearable style="width: 115px" @change="reload">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="query.dept" placeholder="全部院系" clearable filterable allow-create default-first-option style="width: 150px" @change="reload"
->
+        <el-select v-model="query.dept" placeholder="全部院系" clearable filterable allow-create default-first-option style="width: 150px" @change="reload">
           <el-option v-for="d in depts" :key="d" :label="d" :value="d" />
         </el-select>
         <el-input-number v-model="query.minPrice" :min="0" :controls="false" placeholder="最低价" style="width: 88px" />
@@ -45,21 +44,17 @@
     <el-empty v-else-if="list.length === 0" description="还没有符合条件的书，换个关键词试试" />
 
     <div v-else class="grid">
-      <el-card v-for="b in list" :key="b.id" shadow="hover" class="item" @click="go(b.id)">
-        <div class="cover">
-          <img v-if="b.cover" :src="b.cover" loading="lazy" alt="" />
-          <span v-else>{{ b.title.slice(0, 2) }}</span>
-        </div>
-        <div class="title">{{ b.title }}</div>
-        <div class="meta">
-          <el-tag size="small" type="info">{{ b.category }}</el-tag>
-          <span class="cond">{{ b.conditionLevel }} 成新</span>
-        </div>
-        <div class="bottom">
-          <span class="price">¥{{ b.price }}</span>
-          <span class="seller">{{ b.sellerNickname }}</span>
-        </div>
-      </el-card>
+      <BookCard
+        v-for="b in list"
+        :key="b.id"
+        :title="b.title"
+        :cover-url="b.cover || ''"
+        :category="b.category"
+        :condition-level="b.conditionLevel"
+        :price="b.price"
+        :seller-nickname="b.sellerNickname || ''"
+        @select="go(b.id)"
+      />
     </div>
 
     <el-pagination
@@ -80,6 +75,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '../api'
+import BookCard from '../components/BookCard.vue'
 
 const router = useRouter()
 const categories = ['教材', '考研', '课外', '其他']
@@ -187,54 +183,6 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 14px;
-}
-.item {
-  cursor: pointer;
-}
-.cover {
-  height: 120px;
-  border-radius: 6px;
-  background: #f2f3f5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26px;
-  color: #c0392b;
-  overflow: hidden;
-}
-.cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.title {
-  margin: 10px 0 6px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #909399;
-  font-size: 12px;
-}
-.bottom {
-  margin-top: 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.price {
-  color: #c0392b;
-  font-size: 18px;
-  font-weight: 700;
-}
-.seller {
-  font-size: 12px;
-  color: #a8abb2;
 }
 .pager {
   margin: 24px 0;

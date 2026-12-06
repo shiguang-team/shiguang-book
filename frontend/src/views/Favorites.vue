@@ -3,29 +3,28 @@
     <h2>我的收藏</h2>
     <el-empty v-if="!loading && favorites.length === 0" description="还没有收藏任何书籍" />
 
-    <div class="fav-grid">
-      <el-card
+    <div v-else class="fav-grid">
+      <BookCard
         v-for="item in favorites"
         :key="item.bookId"
-        shadow="hover"
-        class="fav-card"
-        :class="{ disabled: item.status !== 'ON_SHELF' }"
+        :title="item.title"
+        :cover-url="item.coverUrl || ''"
+        :condition-level="item.conditionLevel || 0"
+        :price="item.price"
+        :status-mask="getStatusMask(item.status)"
+        @select="goDetail(item)"
       >
-        <div class="cover-box" @click="goDetail(item)">
-          <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.title" />
-          <span v-else>{{ (item.title || '书').slice(0, 2) }}</span>
-          <div v-if="item.status === 'OFF_SHELF'" class="status-mask">已下架</div>
-          <div v-else-if="item.status === 'DELETED'" class="status-mask">已删除</div>
-        </div>
-        <div class="info">
-          <div class="title" @click="goDetail(item)">{{ item.title }}</div>
-          <div class="meta-row">
-            <span v-if="item.price !== null && item.price !== undefined" class="price">¥{{ item.price }}</span>
-            <span v-else class="deleted-tip">原书已失效</span>
-            <el-button size="small" type="danger" plain @click="handleRemove(item.bookId)">移除收藏</el-button>
-          </div>
-        </div>
-      </el-card>
+        <template #footer-right>
+          <el-button
+            size="small"
+            type="danger"
+            plain
+            @click.stop="handleRemove(item.bookId)"
+          >
+            移除收藏
+          </el-button>
+        </template>
+      </BookCard>
     </div>
   </div>
 </template>
@@ -34,11 +33,18 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import BookCard from '../components/BookCard.vue'
 import { getMyFavorites, removeFavorite } from '../api/favorite'
 
 const router = useRouter()
 const favorites = ref([])
 const loading = ref(false)
+
+function getStatusMask(status) {
+  if (status === 'OFF_SHELF') return '已下架'
+  if (status === 'DELETED') return '已删除'
+  return ''
+}
 
 async function loadFavorites() {
   loading.value = true
@@ -77,60 +83,6 @@ h2 {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 14px;
-}
-.fav-card.disabled {
-  opacity: 0.78;
-}
-.cover-box {
-  position: relative;
-  height: 120px;
-  border-radius: 6px;
-  background: #f2f3f5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26px;
-  color: #c0392b;
-  overflow: hidden;
-  cursor: pointer;
-}
-.cover-box img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.status-mask {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.52);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 600;
-}
-.title {
-  margin: 10px 0 8px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.price {
-  color: #c0392b;
-  font-size: 18px;
-  font-weight: 700;
-}
-.deleted-tip {
-  color: #909399;
-  font-size: 12px;
 }
 @media (max-width: 640px) {
   .fav-grid {

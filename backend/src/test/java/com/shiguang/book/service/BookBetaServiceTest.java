@@ -3,6 +3,7 @@ package com.shiguang.book.service;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.shiguang.book.common.BizException;
 import com.shiguang.book.dto.BookDTO;
 import com.shiguang.book.dto.BookQuery;
 import com.shiguang.book.entity.Book;
@@ -18,8 +19,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -155,5 +161,80 @@ public class BookBetaServiceTest {
 
         List<String> depts = bookService.listDepts();
         assertEquals(List.of("计算机学院", "软件学院"), depts);
+    }
+
+    @Test
+    void testChangeStatusRepeatedOffShelfAndRestoreBoundary() {
+        Book existing = new Book();
+        existing.setId(22L);
+        existing.setSellerId(1L);
+        existing.setStatus(1);
+        when(bookMapper.selectById(22L)).thenReturn(existing);
+        when(bookMapper.selectById(404L)).thenReturn(null);
+
+        // 空白下架原因应归一化为 null
+        Book firstOff = bookService.changeStatus(1L, 22L, 0, "   ");
+        assertEquals(0, firstOff.getStatus());
+        assertNull(firstOff.getOffShelfReason());
+
+        // 重复下架更新原因，再恢复上架时应清空下架原因
+        Book secondOff = bookService.changeStatus(1L, 22L, 0, "  已校内面交  ");
+        assertEquals("已校内面交", secondOff.getOffShelfReason());
+
+        Book restored = bookService.changeStatus(1L, 22L, 1, "不应保留");
+        assertEquals(1, restored.getStatus());
+        assertNull(restored.getOffShelfReason());
+
+        // 非法状态、越权、不存在书籍边界校验
+        assertEquals(400, assertThrows(BizException.class,
+                () -> bookService.changeStatus(1L, 22L, null, null)).getCode());
+        assertEquals(403, assertThrows(BizException.class,
+                () -> bookService.changeStatus(99L, 22L, 0, "越权")).getCode());
+        assertEquals(404, assertThrows(BizException.class,
+                () -> bookService.changeStatus(1L, 404L, 0, "缺失")).getCode());
+    }
+
+    @Test
+    void testConcurrentChangeStatusExecutesSafely() throws Exception {
+        when(bookMapper.selectById(30L)).thenAnswer(inv -> {
+            Book b = new Book();
+            b.setId(30L);
+            b.setSellerId(1L);
+            b.setStatus(1);
+            return b;
+        });
+
+        int threads = 8;
+        int loops = 25;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Integer>> futures = new ArrayList<>();
+
+        for (int t = 0; t < threads; t++) {
+            final int tid = t;
+            futures.add(pool.submit(() -> {
+                start.await();
+                int lastStatus = -1;
+                for (int i = 0; i < loops; i++) {
+                    int target = (tid + i) % 2;
+                    Book res = bookService.changeStatus(1L, 30L, target, target == 0 ? "并发下架测试" : null);
+                    lastStatus = res.getStatus();
+                    assertEquals(target, lastStatus);
+                    if (target == 1) {
+                        assertNull(res.getOffShelfReason());
+                    } else {
+                        assertEquals("并发下架测试", res.getOffShelfReason());
+                    }
+                }
+                return lastStatus;
+            }));
+        }
+
+        start.countDown();
+        for (Future<Integer> f : futures) {
+            assertTrue(f.get() == 0 || f.get() == 1);
+        }
+        pool.shutdown();
+        verify(bookMapper, times(threads * loops)).updateById(any(Book.class));
     }
 }

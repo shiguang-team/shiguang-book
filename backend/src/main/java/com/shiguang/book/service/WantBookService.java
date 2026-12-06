@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.shiguang.book.common.BizException;
 import com.shiguang.book.dto.WantBookDTO;
+import com.shiguang.book.entity.Book;
 import com.shiguang.book.entity.User;
 import com.shiguang.book.entity.WantBook;
+import com.shiguang.book.mapper.BookMapper;
 import com.shiguang.book.mapper.UserMapper;
 import com.shiguang.book.mapper.WantBookMapper;
 import lombok.RequiredArgsConstructor;
@@ -14,8 +16,10 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -23,10 +27,12 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+
 public class WantBookService {
 
     private final WantBookMapper wantBookMapper;
     private final UserMapper userMapper;
+    private final BookMapper bookMapper;
 
     public Page<WantBook> page(Integer page, Integer size, String keyword, String category, String dept, Integer onlyOpen) {
         int pageNo = page == null || page < 1 ? 1 : page;
@@ -95,6 +101,68 @@ public class WantBookService {
         wantBookMapper.deleteById(id);
     }
 
+    /** 根据求购需求智能匹配当前在售书籍（#41） */
+    public List<Book> matchBooks(Long wantId) {
+        WantBook want = wantBookMapper.selectById(wantId);
+        if (want == null) {
+            throw new BizException(404, "求购信息不存在或已删除");
+        }
+        LambdaQueryWrapper<Book> w = new LambdaQueryWrapper<Book>().eq(Book::getStatus, 1);
+        if (want.getMaxPrice() != null) {
+            w.le(Book::getPrice, want.getMaxPrice());
+        }
+        List<Book> candidates = bookMapper.selectList(w);
+        if (candidates == null || candidates.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        String coreTitle = normalizeTitle(want.getTitle());
+        List<Book> matched = candidates.stream()
+                .map(b -> Map.entry(b, scoreMatch(want, coreTitle, b)))
+                .filter(e -> e.getValue() > 0)
+                .sorted(Comparator.<Map.Entry<Book, Integer>>comparingInt(Map.Entry::getValue).reversed()
+                        .thenComparing(e -> e.getKey().getConditionLevel() == null ? 0 : e.getKey().getConditionLevel(),
+                                Comparator.reverseOrder()))
+                .limit(5)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toList());
+
+        fillBookSeller(matched);
+        return matched;
+    }
+
+    private int scoreMatch(WantBook want, String coreTitle, Book book) {
+        int score = 0;
+        String bTitle = normalizeTitle(book.getTitle());
+        if (StringUtils.hasText(coreTitle) && StringUtils.hasText(bTitle)) {
+            if (bTitle.contains(coreTitle) || coreTitle.contains(bTitle)) {
+                score += 60;
+            } else {
+                int overlap = 0;
+                for (char c : coreTitle.toCharArray()) {
+                    if (bTitle.indexOf(c) >= 0) overlap++;
+                }
+                if (overlap >= Math.max(2, coreTitle.length() / 2)) {
+                    score += overlap * 5;
+                }
+            }
+        }
+        if (score == 0) {
+            return 0;
+        }
+        if (Objects.equals(want.getCategory(), book.getCategory())) {
+            score += 20;
+        }
+        return score;
+    }
+
+    private String normalizeTitle(String title) {
+        if (!StringUtils.hasText(title)) return "";
+        return title.replaceAll("[（(].*?[）)]", "")
+                .replaceAll("[\\s·：:第版0-9]+", "")
+                .toLowerCase(Locale.ROOT);
+    }
+
     private WantBook mustOwn(Long uid, Long id) {
         WantBook want = wantBookMapper.selectById(id);
         if (want == null) {
@@ -107,22 +175,32 @@ public class WantBookService {
     }
 
     private void fillBuyer(List<WantBook> list) {
-        if (list == null || list.isEmpty()) {
-            return;
-        }
-        Set<Long> ids = list.stream().map(WantBook::getBuyerId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        if (ids.isEmpty()) {
-            return;
-        }
+        if (list == null || list.isEmpty()) return;
+        Set<Long> ids = list.stream().map(WantBook::getBuyerId).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty()) return;
         Map<Long, User> map = new HashMap<>();
         for (User u : userMapper.selectBatchIds(ids)) {
             map.put(u.getId(), u);
         }
         for (WantBook w : list) {
             User u = map.get(w.getBuyerId());
+            if (u != null) w.setBuyerNickname(u.getNickname());
+        }
+    }
+
+    private void fillBookSeller(List<Book> books) {
+        if (books == null || books.isEmpty()) return;
+        Set<Long> ids = books.stream().map(Book::getSellerId).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty()) return;
+        Map<Long, User> map = new HashMap<>();
+        for (User u : userMapper.selectBatchIds(ids)) {
+            map.put(u.getId(), u);
+        }
+        for (Book b : books) {
+            User u = map.get(b.getSellerId());
             if (u != null) {
-                w.setBuyerNickname(u.getNickname());
+                b.setSellerNickname(u.getNickname());
+                b.setSellerDept(u.getDept());
             }
         }
     }

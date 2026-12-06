@@ -43,6 +43,11 @@ public class WantBookController {
         return Result.ok(wantBookService.mine(CurrentUser.get(request)));
     }
 
+    @GetMapping("/{id}/matches")
+    public Result<List<com.shiguang.book.entity.Book>> matches(@PathVariable Long id) {
+        return Result.ok(wantBookService.matchBooks(id));
+    }
+
     @PostMapping
     public Result<WantBook> create(HttpServletRequest request, @Valid @RequestBody WantBookDTO dto) {
         return Result.ok(wantBookService.create(CurrentUser.get(request), dto));

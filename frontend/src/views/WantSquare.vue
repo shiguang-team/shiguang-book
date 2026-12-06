@@ -40,11 +40,14 @@
         <p class="want-desc">{{ item.description || '无额外要求，校内面交优先' }}</p>
         <div class="want-foot">
           <span class="buyer">{{ item.buyerNickname || '校内同学' }} · {{ item.createdAt?.slice(0, 10) }}</span>
-          <div v-if="currentUserId && currentUserId === item.buyerId" class="owner-ops">
-            <el-button link type="primary" size="small" @click="toggleStatus(item)">
-              {{ item.status === 1 ? '标为已求到' : '重新开启' }}
-            </el-button>
-            <el-button link type="danger" size="small" @click="removeWant(item.id)">删除</el-button>
+          <div class="foot-ops">
+            <el-button link type="success" size="small" @click="openMatches(item)">匹配在售</el-button>
+            <template v-if="currentUserId && currentUserId === item.buyerId">
+              <el-button link type="primary" size="small" @click="toggleStatus(item)">
+                {{ item.status === 1 ? '标为已求到' : '重新开启' }}
+              </el-button>
+              <el-button link type="danger" size="small" @click="removeWant(item.id)">删除</el-button>
+            </template>
           </div>
         </div>
       </el-card>
@@ -75,6 +78,35 @@
         <el-button type="primary" :loading="submitting" @click="submitWant">发布</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="matchVisible" :title="`智能匹配在售：${matchTitle}`" width="min(92vw, 520px)">
+      <div v-loading="matchLoading" class="match-body">
+        <el-empty
+          v-if="!matchLoading && matchedBooks.length === 0"
+          description="暂未匹配到预算内且书名相近的在售书籍"
+          :image-size="60"
+        />
+        <div
+          v-for="b in matchedBooks"
+          :key="b.id"
+          class="match-item"
+          @click="goBook(b.id)"
+        >
+          <div class="match-info">
+            <div class="match-book-title">{{ b.title }}</div>
+            <div class="match-meta">
+              <el-tag size="small" type="info">{{ b.category }}</el-tag>
+              <span>{{ b.conditionLevel }} 成新</span>
+              <span>{{ b.sellerNickname || '校内卖家' }}（{{ b.sellerDept || '未填院系' }}）</span>
+            </div>
+          </div>
+          <div class="match-right">
+            <span class="match-price">¥{{ b.price }}</span>
+            <el-button link type="primary" size="small">查看</el-button>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -97,6 +129,11 @@ const dialogVisible = ref(false)
 const submitting = ref(false)
 const formRef = ref()
 const form = ref({ title: '', category: '教材', maxPrice: 25, dept: '', description: '' })
+
+const matchVisible = ref(false)
+const matchLoading = ref(false)
+const matchTitle = ref('')
+const matchedBooks = ref([])
 
 const rules = {
   title: [{ required: true, message: '请输入求购书名', trigger: 'blur' }],
@@ -165,6 +202,23 @@ async function removeWant(id) {
   await load()
 }
 
+async function openMatches(item) {
+  matchTitle.value = item.title
+  matchedBooks.value = []
+  matchVisible.value = true
+  matchLoading.value = true
+  try {
+    matchedBooks.value = (await request.get(`/wants/${item.id}/matches`)) || []
+  } finally {
+    matchLoading.value = false
+  }
+}
+
+function goBook(id) {
+  matchVisible.value = false
+  router.push(`/book/${id}`)
+}
+
 onMounted(load)
 </script>
 
@@ -186,7 +240,7 @@ h2 {
 .sub {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #909399;
+  color: var(--sg-text-secondary, #909399);
 }
 .filter {
   margin-bottom: 16px;
@@ -222,7 +276,7 @@ h2 {
   margin-bottom: 8px;
 }
 .want-desc {
-  color: #606266;
+  color: var(--sg-text-secondary, #606266);
   font-size: 13px;
   line-height: 1.5;
   min-height: 38px;
@@ -232,11 +286,60 @@ h2 {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-top: 1px dashed #ebeef5;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px dashed var(--sg-border, #ebeef5);
   padding-top: 8px;
+}
+.foot-ops {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .buyer {
   font-size: 12px;
-  color: #909399;
+  color: var(--sg-text-secondary, #909399);
+}
+.match-body {
+  min-height: 80px;
+}
+.match-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--sg-border, #ebeef5);
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.match-item:hover {
+  background: var(--sg-surface-muted, #f5f7fa);
+}
+.match-book-title {
+  font-weight: 600;
+  color: var(--sg-text-primary, #303133);
+  margin-bottom: 4px;
+}
+.match-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sg-text-secondary, #909399);
+}
+.match-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+.match-price {
+  color: #c0392b;
+  font-size: 16px;
+  font-weight: 700;
 }
 </style>

@@ -20,7 +20,7 @@ public class Message {
 
     private Long senderId;
 
-    /** 收件人 = 书籍的主人，冗余存储方便查「我收到的留言」 */
+    /** 收件人 = 书籍的主人或被回复的买家 */
     private Long receiverId;
 
     private String content;
@@ -34,4 +34,10 @@ public class Message {
 
     @TableField(exist = false)
     private String senderNickname;
+
+    @TableField(exist = false)
+    private String receiverNickname;
+
+    @TableField(exist = false)
+    private String bookTitle;
 }

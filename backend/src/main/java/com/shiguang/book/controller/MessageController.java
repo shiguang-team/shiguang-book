@@ -3,6 +3,7 @@ package com.shiguang.book.controller;
 import com.shiguang.book.common.CurrentUser;
 import com.shiguang.book.common.Result;
 import com.shiguang.book.dto.MessageDTO;
+import com.shiguang.book.dto.MessageReplyDTO;
 import com.shiguang.book.entity.Message;
 import com.shiguang.book.service.MessageService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,7 +29,6 @@ public class MessageController {
 
     private final MessageService messageService;
 
-    /** 某本书的留言列表：详情页用，无需登录 */
     @GetMapping
     public Result<List<Message>> listByBook(@RequestParam Long bookId) {
         return Result.ok(messageService.listByBook(bookId));
@@ -39,26 +39,35 @@ public class MessageController {
         return Result.ok(messageService.create(CurrentUser.get(request), dto));
     }
 
+    /** 书主快捷回复买家留言（#38） */
+    @PostMapping("/reply")
+    public Result<Message> reply(HttpServletRequest request, @Valid @RequestBody MessageReplyDTO dto) {
+        return Result.ok(messageService.reply(CurrentUser.get(request), dto));
+    }
+
     @DeleteMapping("/{id}")
     public Result<Void> delete(HttpServletRequest request, @PathVariable Long id) {
         messageService.delete(CurrentUser.get(request), id);
         return Result.ok();
     }
 
-    /** 我收到的留言（个人中心） */
     @GetMapping("/received")
     public Result<List<Message>> received(HttpServletRequest request) {
         return Result.ok(messageService.received(CurrentUser.get(request)));
     }
 
-    /** 未读留言数 */
+    /** 获取当前用户参与的所有消息，用于会话聚合展示（#38） */
+    @GetMapping("/conversations")
+    public Result<List<Message>> conversations(HttpServletRequest request) {
+        return Result.ok(messageService.conversations(CurrentUser.get(request)));
+    }
+
     @GetMapping("/unread-count")
     public Result<Map<String, Long>> unreadCount(HttpServletRequest request) {
         long count = messageService.unreadCount(CurrentUser.get(request));
         return Result.ok(Map.of("unreadCount", count));
     }
 
-    /** 将收到的留言全部标为已读 */
     @PutMapping("/read-all")
     public Result<Void> readAll(HttpServletRequest request) {
         messageService.markAllRead(CurrentUser.get(request));

@@ -41,13 +41,35 @@
         />
       </el-tab-pane>
 
-      <el-tab-pane label="我收到的留言" name="messages">
-        <div v-for="m in received" :key="m.id" class="msg">
-          <span class="who">{{ m.senderNickname }}</span>
-          <span class="text">{{ m.content }}</span>
-          <span class="time">{{ m.createdAt }}</span>
-        </div>
-        <el-empty v-if="received.length === 0" description="还没有人给你留言" :image-size="60" />
+      <el-tab-pane label="消息会话与回复" name="messages">
+        <el-empty v-if="threads.length === 0" description="还没有收到或发起任何留言会话" :image-size="60" />
+        <el-card v-for="t in threads" :key="t.key" shadow="never" class="thread-card">
+          <div class="thread-head">
+            <div class="thread-title" @click="$router.push(`/book/${t.bookId}`)">
+              《{{ t.bookTitle || `书籍 #${t.bookId}` }}》
+            </div>
+            <el-tag size="small" type="info">对方：{{ t.peerNickname }}</el-tag>
+          </div>
+          <div class="thread-msgs">
+            <div v-for="m in t.messages" :key="m.id" class="bubble-row" :class="{ mine: m.senderId === user?.id }">
+              <span class="who">{{ m.senderId === user?.id ? '我' : m.senderNickname }}</span>
+              <span class="bubble">{{ m.content }}</span>
+              <span class="time">{{ m.createdAt }}</span>
+            </div>
+          </div>
+          <div v-if="t.canReply" class="reply-bar">
+            <el-input
+              v-model="replyDrafts[t.key]"
+              size="small"
+              maxlength="200"
+              placeholder="快捷回复该同学（如：周六下午图书馆一楼面交）"
+              @keyup.enter="sendReply(t)"
+            />
+            <el-button type="primary" size="small" :loading="replyLoading[t.key]" @click="sendReply(t)">
+              快捷回复
+            </el-button>
+          </div>
+        </el-card>
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -61,13 +83,41 @@ import request from '../api'
 const tab = ref('books')
 const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
 const myBooks = ref([])
-const received = ref([])
+const conversations = ref([])
 const bookPage = ref(1)
 const pageSize = 8
+const replyDrafts = ref({})
+const replyLoading = ref({})
+
+const myBookIds = computed(() => new Set(myBooks.value.map((b) => b.id)))
 
 const pagedBooks = computed(() => {
   const start = (bookPage.value - 1) * pageSize
   return myBooks.value.slice(start, start + pageSize)
+})
+
+const threads = computed(() => {
+  const uid = user.value?.id
+  if (!uid) return []
+  const map = new Map()
+  for (const m of conversations.value) {
+    const peerId = m.senderId === uid ? m.receiverId : m.senderId
+    const peerNickname = m.senderId === uid ? m.receiverNickname || `用户#${peerId}` : m.senderNickname || `用户#${peerId}`
+    const key = `${m.bookId}-${peerId}`
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        bookId: m.bookId,
+        bookTitle: m.bookTitle,
+        peerId,
+        peerNickname,
+        canReply: myBookIds.value.has(m.bookId),
+        messages: []
+      })
+    }
+    map.get(key).messages.push(m)
+  }
+  return Array.from(map.values()).reverse()
 })
 
 watch(
@@ -82,14 +132,32 @@ watch(
 
 async function load() {
   myBooks.value = await request.get('/books/mine')
-  received.value = await request.get('/messages/received')
+  conversations.value = await request.get('/messages/conversations')
 }
 
 async function onTabChange(name) {
   if (name === 'messages') {
     await request.put('/messages/read-all')
     window.dispatchEvent(new Event('unread-updated'))
-    received.value = await request.get('/messages/received')
+    conversations.value = await request.get('/messages/conversations')
+  }
+}
+
+async function sendReply(thread) {
+  const text = (replyDrafts.value[thread.key] || '').trim()
+  if (!text) return
+  replyLoading.value[thread.key] = true
+  try {
+    await request.post('/messages/reply', {
+      bookId: thread.bookId,
+      receiverId: thread.peerId,
+      content: text
+    })
+    replyDrafts.value[thread.key] = ''
+    ElMessage.success('回复已发送')
+    conversations.value = await request.get('/messages/conversations')
+  } finally {
+    replyLoading.value[thread.key] = false
   }
 }
 
@@ -127,7 +195,7 @@ h2 {
   margin: 0;
 }
 .sub {
-  color: #909399;
+  color: var(--sg-text-secondary, #909399);
   font-size: 13px;
   margin: 6px 0 0;
 }
@@ -138,23 +206,53 @@ h2 {
   margin-top: 14px;
   justify-content: center;
 }
-.msg {
-  padding: 8px 0;
-  border-bottom: 1px dashed #ebeef5;
+.thread-card {
+  margin-bottom: 12px;
+}
+.thread-head {
   display: flex;
-  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.thread-title {
+  font-weight: 600;
+  color: #c0392b;
+  cursor: pointer;
+}
+.thread-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.bubble-row {
+  display: flex;
+  gap: 8px;
   align-items: baseline;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--sg-surface-muted, #f5f7fa);
+}
+.bubble-row.mine {
+  border-left: 3px solid #1d6f52;
 }
 .who {
   font-weight: 600;
-  min-width: 70px;
+  min-width: 56px;
+  font-size: 13px;
 }
-.text {
+.bubble {
   flex: 1;
-  color: #606266;
+  color: var(--sg-text-primary, #303133);
+  font-size: 13px;
 }
 .time {
-  color: #c0c4cc;
+  color: var(--sg-text-secondary, #909399);
   font-size: 12px;
+}
+.reply-bar {
+  display: flex;
+  gap: 8px;
 }
 </style>

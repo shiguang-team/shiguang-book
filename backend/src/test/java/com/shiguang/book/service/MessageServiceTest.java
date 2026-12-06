@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.shiguang.book.common.BizException;
 import com.shiguang.book.dto.MessageDTO;
+import com.shiguang.book.dto.MessageReplyDTO;
 import com.shiguang.book.entity.Book;
 import com.shiguang.book.entity.Message;
 import com.shiguang.book.entity.User;
@@ -14,7 +15,6 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -159,4 +159,47 @@ public class MessageServiceTest {
         messageService.markAllRead(1L);
         verify(messageMapper).update(isNull(), any());
     }
+    @Test
+    void testReplyBySellerSuccessAndRejectsNonSellerOrSelf() {
+        Book book = new Book();
+        book.setId(5L);
+        book.setTitle("计算机网络");
+        book.setSellerId(1L);
+        book.setStatus(1);
+
+        User seller = new User();
+        seller.setId(1L);
+        seller.setNickname("卖家小张");
+        User buyer = new User();
+        buyer.setId(2L);
+        buyer.setNickname("买家小李");
+
+        when(bookMapper.selectById(5L)).thenReturn(book);
+        when(userMapper.selectById(2L)).thenReturn(buyer);
+        when(userMapper.selectBatchIds(any())).thenReturn(List.of(seller, buyer));
+        when(bookMapper.selectBatchIds(any())).thenReturn(List.of(book));
+
+        MessageReplyDTO nonSellerDto = new MessageReplyDTO();
+        nonSellerDto.setBookId(5L);
+        nonSellerDto.setReceiverId(2L);
+        nonSellerDto.setContent("越权回复");
+        assertEquals(403, assertThrows(BizException.class, () -> messageService.reply(99L, nonSellerDto)).getCode());
+
+        MessageReplyDTO selfDto = new MessageReplyDTO();
+        selfDto.setBookId(5L);
+        selfDto.setReceiverId(1L);
+        selfDto.setContent("自己回复自己");
+        assertEquals(400, assertThrows(BizException.class, () -> messageService.reply(1L, selfDto)).getCode());
+
+        MessageReplyDTO okDto = new MessageReplyDTO();
+        okDto.setBookId(5L);
+        okDto.setReceiverId(2L);
+        okDto.setContent("  周六下午图书馆一楼可以面交 ");
+        Message reply = messageService.reply(1L, okDto);
+        assertEquals(2L, reply.getReceiverId());
+        assertEquals("计算机网络", reply.getBookTitle());
+        assertEquals("周六下午图书馆一楼可以面交", reply.getContent());
+        verify(messageMapper).insert(any(Message.class));
+    }
+    
 }

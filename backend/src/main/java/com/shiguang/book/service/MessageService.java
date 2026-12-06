@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.shiguang.book.common.BizException;
 import com.shiguang.book.dto.MessageDTO;
+import com.shiguang.book.dto.MessageReplyDTO;
 import com.shiguang.book.entity.Book;
 import com.shiguang.book.entity.Message;
 import com.shiguang.book.entity.User;
@@ -18,11 +19,11 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -40,7 +41,7 @@ public class MessageService {
         List<Message> list = messageMapper.selectList(new LambdaQueryWrapper<Message>()
                 .eq(Message::getBookId, bookId)
                 .orderByDesc(Message::getCreatedAt));
-        fillSender(list);
+        fillMeta(list);
         return list;
     }
 
@@ -66,11 +67,50 @@ public class MessageService {
         m.setCreatedAt(LocalDateTime.now());
         messageMapper.insert(m);
 
-        fillSender(Collections.singletonList(m));
+        fillMeta(Collections.singletonList(m));
 
         if (messageWebSocketHandler != null) {
             long unread = unreadCount(book.getSellerId());
             messageWebSocketHandler.pushUnreadUpdate(book.getSellerId(), unread, m.getContent());
+        }
+        return m;
+    }
+
+    /** 书主在个人中心针对买家留言进行快捷回复（#38） */
+    public Message reply(Long uid, MessageReplyDTO dto) {
+        Book book = bookMapper.selectById(dto.getBookId());
+        if (book == null) {
+            throw new BizException(404, "书籍不存在");
+        }
+        if (book.getStatus() != null && book.getStatus() == 0) {
+            throw new BizException(409, "该书籍已下架，无法回复");
+        }
+        if (!Objects.equals(book.getSellerId(), uid)) {
+            throw new BizException(403, "仅书主可使用快捷回复");
+        }
+        if (Objects.equals(dto.getReceiverId(), uid)) {
+            throw new BizException(400, "不能给自己回复");
+        }
+        User receiver = userMapper.selectById(dto.getReceiverId());
+        if (receiver == null) {
+            throw new BizException(404, "回复对象不存在");
+        }
+
+        Message m = new Message();
+        m.setBookId(dto.getBookId());
+        m.setSenderId(uid);
+        m.setReceiverId(dto.getReceiverId());
+        m.setContent(dto.getContent().trim());
+        m.setIsRead(0);
+        m.setDeleted(0);
+        m.setCreatedAt(LocalDateTime.now());
+        messageMapper.insert(m);
+
+        fillMeta(Collections.singletonList(m));
+
+        if (messageWebSocketHandler != null) {
+            long unread = unreadCount(dto.getReceiverId());
+            messageWebSocketHandler.pushUnreadUpdate(dto.getReceiverId(), unread, m.getContent());
         }
         return m;
     }
@@ -91,7 +131,16 @@ public class MessageService {
         List<Message> list = messageMapper.selectList(new LambdaQueryWrapper<Message>()
                 .eq(Message::getReceiverId, uid)
                 .orderByDesc(Message::getCreatedAt));
-        fillSender(list);
+        fillMeta(list);
+        return list;
+    }
+
+    /** 当前用户参与的所有留言（收件 + 快捷回复），用于个人中心会话聚合（#38） */
+    public List<Message> conversations(Long uid) {
+        List<Message> list = messageMapper.selectList(new LambdaQueryWrapper<Message>()
+                .and(w -> w.eq(Message::getReceiverId, uid).or().eq(Message::getSenderId, uid))
+                .orderByAsc(Message::getCreatedAt));
+        fillMeta(list);
         return list;
     }
 
@@ -114,23 +163,50 @@ public class MessageService {
         }
     }
 
-    private void fillSender(List<Message> list) {
+    private void fillMeta(List<Message> list) {
         if (list == null || list.isEmpty()) {
             return;
         }
-        Set<Long> ids = list.stream().map(Message::getSenderId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        if (ids.isEmpty()) {
-            return;
-        }
-        Map<Long, User> map = new HashMap<>();
-        for (User u : userMapper.selectBatchIds(ids)) {
-            map.put(u.getId(), u);
-        }
+        Set<Long> userIds = new HashSet<>();
+        Set<Long> bookIds = new HashSet<>();
         for (Message m : list) {
-            User u = map.get(m.getSenderId());
-            if (u != null) {
-                m.setSenderNickname(u.getNickname());
+            if (m.getSenderId() != null) userIds.add(m.getSenderId());
+            if (m.getReceiverId() != null) userIds.add(m.getReceiverId());
+            if (m.getBookId() != null) bookIds.add(m.getBookId());
+        }
+
+        Map<Long, User> userMap = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            List<User> users = userMapper.selectBatchIds(userIds);
+            if (users != null) {
+                for (User u : users) {
+                    userMap.put(u.getId(), u);
+                }
+            }
+        }
+
+        Map<Long, Book> bookMap = new HashMap<>();
+        if (!bookIds.isEmpty()) {
+            List<Book> books = bookMapper.selectBatchIds(bookIds);
+            if (books != null) {
+                for (Book b : books) {
+                    bookMap.put(b.getId(), b);
+                }
+            }
+        }
+
+        for (Message m : list) {
+            User sender = userMap.get(m.getSenderId());
+            if (sender != null) {
+                m.setSenderNickname(sender.getNickname());
+            }
+            User receiver = userMap.get(m.getReceiverId());
+            if (receiver != null) {
+                m.setReceiverNickname(receiver.getNickname());
+            }
+            Book book = bookMap.get(m.getBookId());
+            if (book != null) {
+                m.setBookTitle(book.getTitle());
             }
         }
     }

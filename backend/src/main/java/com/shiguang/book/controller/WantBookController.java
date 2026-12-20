@@ -43,6 +43,12 @@ public class WantBookController {
         return Result.ok(wantBookService.mine(CurrentUser.get(request)));
     }
 
+    /** 动态获取求购专区涉及的院系列表（#46） */
+    @GetMapping("/depts")
+    public Result<List<String>> depts() {
+        return Result.ok(wantBookService.listDepts());
+    }
+
     @GetMapping("/{id}/matches")
     public Result<List<com.shiguang.book.entity.Book>> matches(@PathVariable Long id) {
         return Result.ok(wantBookService.matchBooks(id));
@@ -51,6 +57,14 @@ public class WantBookController {
     @PostMapping
     public Result<WantBook> create(HttpServletRequest request, @Valid @RequestBody WantBookDTO dto) {
         return Result.ok(wantBookService.create(CurrentUser.get(request), dto));
+    }
+
+    /** 编辑自己的求购记录（#46） */
+    @PutMapping("/{id}")
+    public Result<WantBook> update(HttpServletRequest request,
+                                   @PathVariable Long id,
+                                   @Valid @RequestBody WantBookDTO dto) {
+        return Result.ok(wantBookService.update(CurrentUser.get(request), id, dto));
     }
 
     @PutMapping("/{id}/status")

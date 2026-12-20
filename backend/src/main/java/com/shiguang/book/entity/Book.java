@@ -69,4 +69,8 @@ public class Book {
 
     @TableField(exist = false)
     private String sellerDept;
+
+    /** 非表字段：被收藏人次聚合（#46） */
+    @TableField(exist = false)
+    private Long favoriteCount;
 }

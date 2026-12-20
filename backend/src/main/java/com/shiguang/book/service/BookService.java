@@ -6,10 +6,13 @@ import com.shiguang.book.common.BizException;
 import com.shiguang.book.dto.BookDTO;
 import com.shiguang.book.dto.BookQuery;
 import com.shiguang.book.entity.Book;
+import com.shiguang.book.entity.Favorite;
 import com.shiguang.book.entity.User;
 import com.shiguang.book.mapper.BookMapper;
+import com.shiguang.book.mapper.FavoriteMapper;
 import com.shiguang.book.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -30,10 +33,16 @@ public class BookService {
     private final BookMapper bookMapper;
     private final UserMapper userMapper;
 
+    @Autowired(required = false)
+    private FavoriteMapper favoriteMapper;
+
     /** 首页列表 / 多条件分页检索 */
     public Page<Book> page(BookQuery q) {
         int pageNo = q.getPage() == null || q.getPage() < 1 ? 1 : q.getPage();
         int pageSize = q.getSize() == null || q.getSize() < 1 || q.getSize() > 50 ? 12 : q.getSize();
+        if (q.getMinPrice() != null && q.getMaxPrice() != null && q.getMinPrice().compareTo(q.getMaxPrice()) > 0) {
+            throw new BizException(400, "最低价不能高于最高价");
+        }
 
         LambdaQueryWrapper<Book> w = new LambdaQueryWrapper<>();
         if (q.getOnlyOnSale() == null || q.getOnlyOnSale() == 1) {
@@ -73,6 +82,7 @@ public class BookService {
 
         Page<Book> page = bookMapper.selectPage(new Page<>(pageNo, pageSize), w);
         fillSeller(page.getRecords());
+        fillFavoriteCount(page.getRecords());
         return page;
     }
 
@@ -82,6 +92,7 @@ public class BookService {
             throw new BizException(404, "书籍不存在或已删除");
         }
         fillSeller(Collections.singletonList(book));
+        fillFavoriteCount(Collections.singletonList(book));
         return book;
     }
 
@@ -222,6 +233,29 @@ public class BookService {
                 b.setSellerNickname(u.getNickname());
                 b.setSellerDept(u.getDept());
             }
+        }
+    }
+
+    /** 批量统计书籍收藏热度，避免 N+1 查询（#46） */
+    private void fillFavoriteCount(List<Book> books) {
+        if (favoriteMapper == null || books == null || books.isEmpty()) {
+            return;
+        }
+        Set<Long> ids = books.stream().map(Book::getId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return;
+        }
+        List<Favorite> favs = favoriteMapper.selectList(new LambdaQueryWrapper<Favorite>()
+                .select(Favorite::getBookId)
+                .in(Favorite::getBookId, ids));
+        Map<Long, Long> counts = (favs == null || favs.isEmpty())
+                ? Collections.emptyMap()
+                : favs.stream()
+                .filter(f -> f.getBookId() != null)
+                .collect(Collectors.groupingBy(Favorite::getBookId, Collectors.counting()));
+        for (Book b : books) {
+            b.setFavoriteCount(counts.getOrDefault(b.getId(), 0L));
         }
     }
 }

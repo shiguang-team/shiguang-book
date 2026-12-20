@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -23,12 +24,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-
 public class WantBookService {
+
+    private static final Pattern ALIAS_PATTERN = Pattern.compile("[A-Za-z]{3,}");
 
     private final WantBookMapper wantBookMapper;
     private final UserMapper userMapper;
@@ -67,6 +71,23 @@ public class WantBookService {
         return list;
     }
 
+    /** 动态获取当前求购中记录涉及的院系列表（去重排序，#46） */
+    public List<String> listDepts() {
+        List<WantBook> list = wantBookMapper.selectList(new LambdaQueryWrapper<WantBook>()
+                .select(WantBook::getDept)
+                .eq(WantBook::getStatus, 1));
+        if (list == null || list.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return list.stream()
+                .map(WantBook::getDept)
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
     public WantBook create(Long uid, WantBookDTO dto) {
         WantBook want = new WantBook();
         want.setTitle(dto.getTitle().trim());
@@ -80,6 +101,20 @@ public class WantBookService {
         want.setCreatedAt(LocalDateTime.now());
         want.setUpdatedAt(LocalDateTime.now());
         wantBookMapper.insert(want);
+        fillBuyer(Collections.singletonList(want));
+        return want;
+    }
+
+    /** 编辑自己发布的求购信息（#46） */
+    public WantBook update(Long uid, Long id, WantBookDTO dto) {
+        WantBook want = mustOwn(uid, id);
+        want.setTitle(dto.getTitle().trim());
+        want.setCategory(dto.getCategory().trim());
+        want.setMaxPrice(dto.getMaxPrice());
+        want.setDept(StringUtils.hasText(dto.getDept()) ? dto.getDept().trim() : "全校通用");
+        want.setDescription(StringUtils.hasText(dto.getDescription()) ? dto.getDescription().trim() : null);
+        want.setUpdatedAt(LocalDateTime.now());
+        wantBookMapper.updateById(want);
         fillBuyer(Collections.singletonList(want));
         return want;
     }
@@ -101,7 +136,7 @@ public class WantBookService {
         wantBookMapper.deleteById(id);
     }
 
-    /** 根据求购需求智能匹配当前在售书籍（#41） */
+    /** 根据求购需求智能匹配当前在售书籍（#41 / #46 增强英文缩写别名召回） */
     public List<Book> matchBooks(Long wantId) {
         WantBook want = wantBookMapper.selectById(wantId);
         if (want == null) {
@@ -117,8 +152,9 @@ public class WantBookService {
         }
 
         String coreTitle = normalizeTitle(want.getTitle());
+        List<String> aliases = extractAliases(want.getTitle());
         List<Book> matched = candidates.stream()
-                .map(b -> Map.entry(b, scoreMatch(want, coreTitle, b)))
+                .map(b -> Map.entry(b, scoreMatch(want, coreTitle, aliases, b)))
                 .filter(e -> e.getValue() > 0)
                 .sorted(Comparator.<Map.Entry<Book, Integer>>comparingInt(Map.Entry::getValue).reversed()
                         .thenComparing(e -> e.getKey().getConditionLevel() == null ? 0 : e.getKey().getConditionLevel(),
@@ -131,8 +167,9 @@ public class WantBookService {
         return matched;
     }
 
-    private int scoreMatch(WantBook want, String coreTitle, Book book) {
+    private int scoreMatch(WantBook want, String coreTitle, List<String> aliases, Book book) {
         int score = 0;
+        String rawLower = book.getTitle() == null ? "" : book.getTitle().toLowerCase(Locale.ROOT);
         String bTitle = normalizeTitle(book.getTitle());
         if (StringUtils.hasText(coreTitle) && StringUtils.hasText(bTitle)) {
             if (bTitle.contains(coreTitle) || coreTitle.contains(bTitle)) {
@@ -147,6 +184,12 @@ public class WantBookService {
                 }
             }
         }
+        for (String alias : aliases) {
+            if (rawLower.contains(alias)) {
+                score += 15;
+                break;
+            }
+        }
         if (score == 0) {
             return 0;
         }
@@ -154,6 +197,18 @@ public class WantBookService {
             score += 20;
         }
         return score;
+    }
+
+    private List<String> extractAliases(String title) {
+        if (!StringUtils.hasText(title)) {
+            return Collections.emptyList();
+        }
+        List<String> aliases = new ArrayList<>();
+        Matcher matcher = ALIAS_PATTERN.matcher(title);
+        while (matcher.find()) {
+            aliases.add(matcher.group().toLowerCase(Locale.ROOT));
+        }
+        return aliases;
     }
 
     private String normalizeTitle(String title) {

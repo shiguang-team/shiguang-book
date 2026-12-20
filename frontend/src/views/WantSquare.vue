@@ -14,7 +14,16 @@
         <el-select v-model="query.category" placeholder="全部分类" clearable style="width: 115px" @change="reload">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="query.dept" placeholder="全部院系" clearable style="width: 135px" @change="reload">
+        <el-select
+          v-model="query.dept"
+          placeholder="全部院系"
+          clearable
+          filterable
+          allow-create
+          default-first-option
+          style="width: 145px"
+          @change="reload"
+        >
           <el-option v-for="d in depts" :key="d" :label="d" :value="d" />
         </el-select>
         <el-switch v-model="onlyOpenFlag" active-text="只看求购中" @change="reload" />
@@ -43,6 +52,7 @@
           <div class="foot-ops">
             <el-button link type="success" size="small" @click="openMatches(item)">匹配在售</el-button>
             <template v-if="currentUserId && currentUserId === item.buyerId">
+              <el-button link type="primary" size="small" @click="openEdit(item)">编辑</el-button>
               <el-button link type="primary" size="small" @click="toggleStatus(item)">
                 {{ item.status === 1 ? '标为已求到' : '重新开启' }}
               </el-button>
@@ -53,7 +63,7 @@
       </el-card>
     </div>
 
-    <el-dialog v-model="dialogVisible" title="发布教材求购" width="min(92vw, 480px)">
+    <el-dialog v-model="dialogVisible" :title="editWantId ? '编辑教材求购' : '发布教材求购'" width="min(92vw, 480px)">
       <el-form :model="form" :rules="rules" ref="formRef" label-width="85px">
         <el-form-item label="书名" prop="title">
           <el-input v-model="form.title" maxlength="60" placeholder="如：深入理解计算机系统" />
@@ -75,7 +85,9 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submitWant">发布</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitWant">
+          {{ editWantId ? '保存修改' : '发布' }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -118,7 +130,8 @@ import request from '../api'
 
 const router = useRouter()
 const categories = ['教材', '考研', '课外', '其他']
-const depts = ['计算机学院', '软件学院', '信息工程学院', '全校通用']
+const defaultDepts = ['计算机学院', '软件学院', '信息工程学院', '全校通用']
+const depts = ref([...defaultDepts])
 
 const list = ref([])
 const loading = ref(false)
@@ -126,6 +139,7 @@ const onlyOpenFlag = ref(true)
 const query = ref({ page: 1, size: 20, keyword: '', category: '', dept: '' })
 
 const dialogVisible = ref(false)
+const editWantId = ref(null)
 const submitting = ref(false)
 const formRef = ref()
 const form = ref({ title: '', category: '教材', maxPrice: 25, dept: '', description: '' })
@@ -142,9 +156,22 @@ const rules = {
 }
 
 const currentUserId = computed(() => {
-  const raw = localStorage.getItem('user')
-  return raw ? JSON.parse(raw).id : null
+  try {
+    const raw = localStorage.getItem('user')
+    return raw ? JSON.parse(raw).id : null
+  } catch {
+    return null
+  }
 })
+
+async function loadDepts() {
+  try {
+    const remote = (await request.get('/wants/depts')) || []
+    depts.value = remote.length > 0 ? remote : [...defaultDepts]
+  } catch {
+    depts.value = [...defaultDepts]
+  }
+}
 
 async function load() {
   loading.value = true
@@ -171,18 +198,38 @@ function openPublish() {
     router.push({ path: '/login', query: { redirect: '/wants' } })
     return
   }
+  editWantId.value = null
   form.value = { title: '', category: '教材', maxPrice: 25, dept: '', description: '' }
   dialogVisible.value = true
+  formRef.value?.clearValidate()
+}
+
+function openEdit(item) {
+  editWantId.value = item.id
+  form.value = {
+    title: item.title || '',
+    category: item.category || '教材',
+    maxPrice: Number(item.maxPrice) || 25,
+    dept: item.dept || '',
+    description: item.description || ''
+  }
+  dialogVisible.value = true
+  formRef.value?.clearValidate()
 }
 
 async function submitWant() {
   await formRef.value.validate()
   submitting.value = true
   try {
-    await request.post('/wants', form.value)
-    ElMessage.success('求购发布成功')
+    if (editWantId.value) {
+      await request.put(`/wants/${editWantId.value}`, form.value)
+      ElMessage.success('求购已更新')
+    } else {
+      await request.post('/wants', form.value)
+      ElMessage.success('求购发布成功')
+    }
     dialogVisible.value = false
-    await load()
+    await Promise.all([loadDepts(), load()])
   } finally {
     submitting.value = false
   }
@@ -192,14 +239,14 @@ async function toggleStatus(item) {
   const next = item.status === 1 ? 0 : 1
   await request.put(`/wants/${item.id}/status`, null, { params: { status: next } })
   ElMessage.success(next === 0 ? '已标记为求到' : '已重新开启求购')
-  await load()
+  await Promise.all([loadDepts(), load()])
 }
 
 async function removeWant(id) {
   await ElMessageBox.confirm('确定删除这条求购记录吗？', '提示', { type: 'warning' })
   await request.delete(`/wants/${id}`)
   ElMessage.success('已删除')
-  await load()
+  await Promise.all([loadDepts(), load()])
 }
 
 async function openMatches(item) {
@@ -219,7 +266,10 @@ function goBook(id) {
   router.push(`/book/${id}`)
 }
 
-onMounted(load)
+onMounted(() => {
+  loadDepts()
+  load()
+})
 </script>
 
 <style scoped>

@@ -3,6 +3,7 @@ package com.shiguang.book.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.shiguang.book.common.BizException;
 import com.shiguang.book.dto.LoginDTO;
+import com.shiguang.book.dto.ProfileUpdateDTO;
 import com.shiguang.book.dto.RegisterDTO;
 import com.shiguang.book.entity.LoginAttempt;
 import com.shiguang.book.entity.User;
@@ -80,11 +81,34 @@ public class AuthService {
         return user;
     }
 
+    /** 修改当前登录用户的昵称与院系（#45） */
+    public User updateProfile(Long uid, ProfileUpdateDTO dto) {
+        User user = userMapper.selectById(uid);
+        if (user == null) {
+            throw new BizException(404, "用户不存在");
+        }
+        user.setNickname(dto.getNickname().trim());
+        user.setDept(StringUtils.hasText(dto.getDept()) ? dto.getDept().trim() : "未填写");
+        userMapper.updateById(user);
+        user.setPassword(null);
+        return user;
+    }
+
     private void checkLock(String phone) {
+        LocalDateTime windowStart = LocalDateTime.now().minusMinutes(LOCK_MINUTES);
+        LoginAttempt lastSuccess = attemptMapper.selectOne(new LambdaQueryWrapper<LoginAttempt>()
+                .eq(LoginAttempt::getPhone, phone)
+                .eq(LoginAttempt::getSuccess, 1)
+                .gt(LoginAttempt::getCreatedAt, windowStart)
+                .orderByDesc(LoginAttempt::getCreatedAt)
+                .last("LIMIT 1"));
+        LocalDateTime countAfter = lastSuccess != null && lastSuccess.getCreatedAt() != null
+                ? lastSuccess.getCreatedAt()
+                : windowStart;
         Long fails = attemptMapper.selectCount(new LambdaQueryWrapper<LoginAttempt>()
                 .eq(LoginAttempt::getPhone, phone)
                 .eq(LoginAttempt::getSuccess, 0)
-                .gt(LoginAttempt::getCreatedAt, LocalDateTime.now().minusMinutes(LOCK_MINUTES)));
+                .gt(LoginAttempt::getCreatedAt, countAfter));
         if (fails != null && fails >= MAX_FAIL) {
             throw new BizException(429, "密码错误次数过多，请 " + LOCK_MINUTES + " 分钟后再试");
         }

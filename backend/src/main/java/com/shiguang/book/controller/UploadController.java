@@ -3,6 +3,8 @@ package com.shiguang.book.controller;
 import com.shiguang.book.common.BizException;
 import com.shiguang.book.common.CurrentUser;
 import com.shiguang.book.common.Result;
+import com.shiguang.book.util.ImageMagicValidator;
+import java.io.InputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,6 +55,17 @@ public class UploadController {
                 : "";
         if (!ALLOWED.contains(ext)) {
             throw new BizException(400, "只支持 jpg / png / webp 格式");
+        }
+
+        try (InputStream in = file.getInputStream()) {
+            if (!ImageMagicValidator.isValidImage(in, ext)) {
+                throw new BizException(400, "文件内容与图片格式不匹配，请上传真实图片");
+            }
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("读取上传文件头失败", e);
+            throw new BizException(400, "无法识别上传的图片文件");
         }
 
         try {

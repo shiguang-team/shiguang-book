@@ -43,6 +43,7 @@ async function submit() {
     const data = await request.post('/auth/login', form.value)
     localStorage.setItem('token', data.token)
     localStorage.setItem('user', JSON.stringify(data.user))
+    window.dispatchEvent(new Event('auth-changed'))
     ElMessage.success('登录成功')
     router.replace(route.query.redirect || '/')
   } finally {

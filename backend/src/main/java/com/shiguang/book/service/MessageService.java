@@ -68,6 +68,8 @@ public class MessageService {
         messageMapper.insert(m);
 
         fillMeta(Collections.singletonList(m));
+        m.setBookTitle(book.getTitle());
+        m.setBookStatus(book.getStatus());
 
         if (messageWebSocketHandler != null) {
             long unread = unreadCount(book.getSellerId());
@@ -107,6 +109,8 @@ public class MessageService {
         messageMapper.insert(m);
 
         fillMeta(Collections.singletonList(m));
+        m.setBookTitle(book.getTitle());
+        m.setBookStatus(book.getStatus());
 
         if (messageWebSocketHandler != null) {
             long unread = unreadCount(dto.getReceiverId());
@@ -163,6 +167,23 @@ public class MessageService {
         }
     }
 
+    /** 将当前用户与指定对端在某本书下的未读留言标为已读（#43） */
+    public long markConversationRead(Long uid, Long bookId, Long peerId) {
+        if (bookId == null || peerId == null) {
+            throw new BizException(400, "书籍 id 和会话对端 id 不能为空");
+        }
+        int updated = messageMapper.update(null, new LambdaUpdateWrapper<Message>()
+                .eq(Message::getReceiverId, uid)
+                .eq(Message::getSenderId, peerId)
+                .eq(Message::getBookId, bookId)
+                .eq(Message::getIsRead, 0)
+                .set(Message::getIsRead, 1));
+        if (messageWebSocketHandler != null) {
+            messageWebSocketHandler.pushUnreadUpdate(uid, unreadCount(uid), null);
+        }
+        return updated;
+    }
+
     private void fillMeta(List<Message> list) {
         if (list == null || list.isEmpty()) {
             return;
@@ -207,6 +228,9 @@ public class MessageService {
             Book book = bookMap.get(m.getBookId());
             if (book != null) {
                 m.setBookTitle(book.getTitle());
+                m.setBookStatus(book.getStatus());
+            } else if (m.getBookId() != null) {
+                m.setBookStatus(-1);
             }
         }
     }

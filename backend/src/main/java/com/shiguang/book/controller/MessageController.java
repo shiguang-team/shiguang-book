@@ -73,4 +73,13 @@ public class MessageController {
         messageService.markAllRead(CurrentUser.get(request));
         return Result.ok();
     }
+
+    /** 按会话维度标记为已读（#43） */
+    @PutMapping("/conversations/read")
+    public Result<Map<String, Long>> markConversationRead(HttpServletRequest request,
+                                                          @RequestParam Long bookId,
+                                                          @RequestParam Long peerId) {
+        long updated = messageService.markConversationRead(CurrentUser.get(request), bookId, peerId);
+        return Result.ok(Map.of("updated", updated));
+    }
 }

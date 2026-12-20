@@ -40,4 +40,8 @@ public class Message {
 
     @TableField(exist = false)
     private String bookTitle;
+
+    /** 非表字段：1 在售 / 0 已下架 / -1 已删除（#43） */
+    @TableField(exist = false)
+    private Integer bookStatus;
 }

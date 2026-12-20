@@ -7,6 +7,21 @@
 
     <el-tabs v-model="tab" class="tabs" @tab-change="onTabChange">
       <el-tab-pane label="我发布的书籍" name="books">
+        <div class="tool-bar">
+          <el-input
+            v-model="bookKeyword"
+            placeholder="搜索书名关键词"
+            clearable
+            size="small"
+            style="max-width: 220px"
+          />
+          <el-radio-group v-model="bookStatusFilter" size="small">
+            <el-radio-button value="all">全部</el-radio-button>
+            <el-radio-button value="on">在售</el-radio-button>
+            <el-radio-button value="off">已下架</el-radio-button>
+          </el-radio-group>
+        </div>
+
         <el-table :data="pagedBooks" size="small">
           <el-table-column prop="title" label="书名" min-width="160" />
           <el-table-column prop="price" label="价格" width="80">
@@ -30,26 +45,74 @@
           </el-table-column>
         </el-table>
         <el-pagination
-          v-if="myBooks.length > pageSize"
+          v-if="filteredBooks.length > pageSize"
           background
           small
           layout="prev, pager, next"
-          :total="myBooks.length"
+          :total="filteredBooks.length"
           :page-size="pageSize"
           v-model:current-page="bookPage"
           class="pager"
         />
       </el-tab-pane>
 
-      <el-tab-pane label="消息会话与回复" name="messages">
-        <el-empty v-if="threads.length === 0" description="还没有收到或发起任何留言会话" :image-size="60" />
-        <el-card v-for="t in threads" :key="t.key" shadow="never" class="thread-card">
+      <el-tab-pane name="messages">
+        <template #label>
+          <span>消息会话与回复</span>
+          <el-badge v-if="totalUnread > 0" :value="totalUnread" :max="99" class="tab-badge" />
+        </template>
+
+        <div class="tool-bar msg-tools">
+          <el-input
+            v-model="msgKeyword"
+            placeholder="搜索书名、对方昵称或留言内容"
+            clearable
+            size="small"
+            style="max-width: 240px"
+          />
+          <el-switch v-model="onlyUnreadThreads" active-text="只看未读" size="small" />
+          <el-button
+            size="small"
+            plain
+            :disabled="totalUnread === 0"
+            @click="markAllRead"
+          >
+            全部标为已读
+          </el-button>
+        </div>
+
+        <el-empty v-if="filteredThreads.length === 0" description="暂无符合条件的留言会话" :image-size="60" />
+        <el-card v-for="t in filteredThreads" :key="t.key" shadow="never" class="thread-card">
           <div class="thread-head">
-            <div class="thread-title" @click="$router.push(`/book/${t.bookId}`)">
-              《{{ t.bookTitle || `书籍 #${t.bookId}` }}》
+            <div class="thread-title-wrap">
+              <span
+                class="thread-title"
+                :class="{ disabled: t.bookStatus === -1 }"
+                @click="openBook(t)"
+              >
+                《{{ t.bookTitle || `书籍 #${t.bookId}` }}》
+              </span>
+              <el-tag :type="statusTagType(t.bookStatus)" size="small">
+                {{ statusText(t.bookStatus) }}
+              </el-tag>
+              <el-tag v-if="t.unreadCount > 0" type="danger" size="small">
+                未读 {{ t.unreadCount }}
+              </el-tag>
             </div>
-            <el-tag size="small" type="info">对方：{{ t.peerNickname }}</el-tag>
+            <div class="thread-head-ops">
+              <el-button
+                v-if="t.unreadCount > 0"
+                link
+                type="primary"
+                size="small"
+                @click="markThreadRead(t)"
+              >
+                标为已读
+              </el-button>
+              <el-tag size="small" type="info">{{ t.isSeller ? '买家' : '卖家' }}：{{ t.peerNickname }}</el-tag>
+            </div>
           </div>
+
           <div class="thread-msgs">
             <div v-for="m in t.messages" :key="m.id" class="bubble-row" :class="{ mine: m.senderId === user?.id }">
               <span class="who">{{ m.senderId === user?.id ? '我' : m.senderNickname }}</span>
@@ -57,16 +120,36 @@
               <span class="time">{{ m.createdAt }}</span>
             </div>
           </div>
-          <div v-if="t.canReply" class="reply-bar">
+
+          <el-alert
+            v-if="t.bookStatus === 0"
+            type="info"
+            :closable="false"
+            show-icon
+            title="该书籍已下架，历史会话保留只读，无法继续发送或回复"
+          />
+          <el-alert
+            v-else-if="t.bookStatus === -1"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="该书籍已被卖家删除，无法继续回复"
+          />
+          <div v-else class="reply-bar">
             <el-input
               v-model="replyDrafts[t.key]"
               size="small"
               maxlength="200"
-              placeholder="快捷回复该同学（如：周六下午图书馆一楼面交）"
+              :placeholder="t.isSeller ? '快捷回复该同学（如：周六下午图书馆一楼面交）' : '继续追问卖家（如：明天下午方便看书吗）'"
               @keyup.enter="sendReply(t)"
             />
-            <el-button type="primary" size="small" :loading="replyLoading[t.key]" @click="sendReply(t)">
-              快捷回复
+            <el-button
+              type="primary"
+              size="small"
+              :loading="replyLoading[t.key]"
+              @click="sendReply(t)"
+            >
+              {{ t.isSeller ? '快捷回复' : '继续追问' }}
             </el-button>
           </div>
         </el-card>
@@ -77,23 +160,45 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api'
 
+const router = useRouter()
 const tab = ref('books')
 const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
 const myBooks = ref([])
 const conversations = ref([])
 const bookPage = ref(1)
 const pageSize = 8
+const bookKeyword = ref('')
+const bookStatusFilter = ref('all')
+const msgKeyword = ref('')
+const onlyUnreadThreads = ref(false)
 const replyDrafts = ref({})
 const replyLoading = ref({})
 
 const myBookIds = computed(() => new Set(myBooks.value.map((b) => b.id)))
 
+const filteredBooks = computed(() => {
+  const kw = bookKeyword.value.trim().toLowerCase()
+  return myBooks.value.filter((b) => {
+    if (bookStatusFilter.value === 'on' && b.status !== 1) return false
+    if (bookStatusFilter.value === 'off' && b.status !== 0) return false
+    if (kw && !(b.title || '').toLowerCase().includes(kw)) return false
+    return true
+  })
+})
+
 const pagedBooks = computed(() => {
   const start = (bookPage.value - 1) * pageSize
-  return myBooks.value.slice(start, start + pageSize)
+  return filteredBooks.value.slice(start, start + pageSize)
+})
+
+const totalUnread = computed(() => {
+  const uid = user.value?.id
+  if (!uid) return 0
+  return conversations.value.filter((m) => m.receiverId === uid && m.isRead === 0).length
 })
 
 const threads = computed(() => {
@@ -102,45 +207,105 @@ const threads = computed(() => {
   const map = new Map()
   for (const m of conversations.value) {
     const peerId = m.senderId === uid ? m.receiverId : m.senderId
-    const peerNickname = m.senderId === uid ? m.receiverNickname || `用户#${peerId}` : m.senderNickname || `用户#${peerId}`
+    const peerNickname =
+      m.senderId === uid ? m.receiverNickname || `用户#${peerId}` : m.senderNickname || `用户#${peerId}`
     const key = `${m.bookId}-${peerId}`
     if (!map.has(key)) {
       map.set(key, {
         key,
         bookId: m.bookId,
         bookTitle: m.bookTitle,
+        bookStatus: m.bookStatus ?? 1,
         peerId,
         peerNickname,
-        canReply: myBookIds.value.has(m.bookId),
+        isSeller: myBookIds.value.has(m.bookId),
+        unreadCount: 0,
         messages: []
       })
     }
-    map.get(key).messages.push(m)
+    const thread = map.get(key)
+    if (m.bookStatus !== null && m.bookStatus !== undefined) {
+      thread.bookStatus = m.bookStatus
+    }
+    if (m.receiverId === uid && m.isRead === 0) {
+      thread.unreadCount += 1
+    }
+    thread.messages.push(m)
   }
   return Array.from(map.values()).reverse()
 })
 
+const filteredThreads = computed(() => {
+  const kw = msgKeyword.value.trim().toLowerCase()
+  return threads.value.filter((t) => {
+    if (onlyUnreadThreads.value && t.unreadCount <= 0) return false
+    if (!kw) return true
+    if ((t.bookTitle || '').toLowerCase().includes(kw)) return true
+    if ((t.peerNickname || '').toLowerCase().includes(kw)) return true
+    return t.messages.some((m) => (m.content || '').toLowerCase().includes(kw))
+  })
+})
+
 watch(
-  () => myBooks.value.length,
+  () => filteredBooks.value.length,
   (len) => {
     const maxPage = Math.max(1, Math.ceil(len / pageSize))
-    if (bookPage.value > maxPage) {
-      bookPage.value = maxPage
-    }
+    if (bookPage.value > maxPage) bookPage.value = maxPage
   }
 )
 
+watch([bookKeyword, bookStatusFilter], () => {
+  bookPage.value = 1
+})
+
+function statusText(status) {
+  if (status === 1) return '在售'
+  if (status === 0) return '已下架'
+  return '已删除'
+}
+
+function statusTagType(status) {
+  if (status === 1) return 'success'
+  if (status === 0) return 'info'
+  return 'warning'
+}
+
+function openBook(thread) {
+  if (thread.bookStatus === -1) {
+    ElMessage.info('该书籍已被删除，无法查看详情')
+    return
+  }
+  router.push(`/book/${thread.bookId}`)
+}
+
 async function load() {
-  myBooks.value = await request.get('/books/mine')
-  conversations.value = await request.get('/messages/conversations')
+  const [books, convs] = await Promise.all([
+    request.get('/books/mine'),
+    request.get('/messages/conversations')
+  ])
+  myBooks.value = books || []
+  conversations.value = convs || []
 }
 
 async function onTabChange(name) {
   if (name === 'messages') {
-    await request.put('/messages/read-all')
-    window.dispatchEvent(new Event('unread-updated'))
-    conversations.value = await request.get('/messages/conversations')
+    conversations.value = (await request.get('/messages/conversations')) || []
   }
+}
+
+async function markThreadRead(thread) {
+  await request.put('/messages/conversations/read', null, {
+    params: { bookId: thread.bookId, peerId: thread.peerId }
+  })
+  window.dispatchEvent(new Event('unread-updated'))
+  conversations.value = (await request.get('/messages/conversations')) || []
+}
+
+async function markAllRead() {
+  await request.put('/messages/read-all')
+  window.dispatchEvent(new Event('unread-updated'))
+  conversations.value = (await request.get('/messages/conversations')) || []
+  ElMessage.success('已全部标为已读')
 }
 
 async function sendReply(thread) {
@@ -148,14 +313,27 @@ async function sendReply(thread) {
   if (!text) return
   replyLoading.value[thread.key] = true
   try {
-    await request.post('/messages/reply', {
-      bookId: thread.bookId,
-      receiverId: thread.peerId,
-      content: text
-    })
+    if (thread.isSeller) {
+      await request.post('/messages/reply', {
+        bookId: thread.bookId,
+        receiverId: thread.peerId,
+        content: text
+      })
+    } else {
+      await request.post('/messages', {
+        bookId: thread.bookId,
+        content: text
+      })
+    }
+    if (thread.unreadCount > 0) {
+      await request.put('/messages/conversations/read', null, {
+        params: { bookId: thread.bookId, peerId: thread.peerId }
+      })
+      window.dispatchEvent(new Event('unread-updated'))
+    }
     replyDrafts.value[thread.key] = ''
-    ElMessage.success('回复已发送')
-    conversations.value = await request.get('/messages/conversations')
+    ElMessage.success(thread.isSeller ? '回复已发送' : '追问已发送')
+    conversations.value = (await request.get('/messages/conversations')) || []
   } finally {
     replyLoading.value[thread.key] = false
   }
@@ -202,6 +380,19 @@ h2 {
 .tabs {
   margin-top: 16px;
 }
+.tab-badge {
+  margin-left: 6px;
+}
+.tool-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.msg-tools {
+  justify-content: flex-start;
+}
 .pager {
   margin-top: 14px;
   justify-content: center;
@@ -213,12 +404,25 @@ h2 {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 10px;
+}
+.thread-title-wrap,
+.thread-head-ops {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .thread-title {
   font-weight: 600;
   color: #c0392b;
   cursor: pointer;
+}
+.thread-title.disabled {
+  color: var(--sg-text-secondary, #909399);
+  cursor: not-allowed;
 }
 .thread-msgs {
   display: flex;
@@ -228,6 +432,7 @@ h2 {
 }
 .bubble-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: baseline;
   padding: 6px 10px;
@@ -241,11 +446,13 @@ h2 {
   font-weight: 600;
   min-width: 56px;
   font-size: 13px;
+  color: var(--sg-text-primary, #303133);
 }
 .bubble {
   flex: 1;
   color: var(--sg-text-primary, #303133);
   font-size: 13px;
+  word-break: break-word;
 }
 .time {
   color: var(--sg-text-secondary, #909399);

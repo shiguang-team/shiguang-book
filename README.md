@@ -79,15 +79,15 @@ docker exec shiguang-backend chmod -R 755 /app/upload/demo
 ---
 
 ## 四、项目文档导航
-- **接口文档**：[Alpha 接口文档（docs/api.md）](docs/api.md) | [Beta 增量接口契约（docs/beta-api.md）](docs/beta-api.md)
-- **数据库脚本**：[全量初始化（db/init.sql）](db/init.sql) | [Beta 平滑升级（db/beta_migration.sql）](db/beta_migration.sql) | [演示数据集重置（db/reset_demo_data.sql）](db/reset_demo_data.sql)
-- **设计规范**：[数据库与安全设计（docs/er-and-security.md）](docs/er-and-security.md) | [前端结构与响应式规范（docs/frontend-spec.md）](docs/frontend-spec.md)
-- **测试报告与用例**：[Alpha 测试报告](docs/test/alpha-test-report.md) | [Beta 测试与性能基线报告](docs/test/beta-test-report.md) | [Alpha 接口用例（46条）](docs/test/api-cases.md) | [Beta 增量用例（TC-47~66）](docs/test/beta-api-cases.md)
-- **缺陷与调优记录**：[缺陷跟踪总表（docs/test/buglist.md）](docs/test/buglist.md) | [慢查询优化报告（docs/slow-query-report.md）](docs/slow-query-report.md)
-- **演示与工程实践**：[演示流程指引（docs/test/demo-script.md）](docs/test/demo-script.md) | [工程实践总结（docs/se-methods-summary.md）](docs/se-methods-summary.md)
-
----
-
+- Alpha 接口文档：[docs/api.md](docs/api.md)
+- Beta 接口增量文档：[docs/beta-api.md](docs/beta-api.md)
+- Gamma 接口增量文档：[docs/gamma-api.md](docs/gamma-api.md)
+- 数据库与安全设计：[docs/er-and-security.md](docs/er-and-security.md)
+- 前端结构与交互规范：[docs/frontend-spec.md](docs/frontend-spec.md)
+- Alpha / Beta / Gamma 测试报告：[alpha](docs/test/alpha-test-report.md) · [beta](docs/test/beta-test-report.md) · [gamma](docs/test/gamma-test-report.md)
+- Gamma 接口回归用例集（78 条）：[docs/test/gamma-api-cases.md](docs/test/gamma-api-cases.md)
+- 演示流程指引：[docs/test/demo-script.md](docs/test/demo-script.md)
+- 工程实践总结：[docs/se-methods-summary.md](docs/se-methods-summary.md)
 ## 五、团队成员与冲刺博客
 
 - **团队成员**：李科霖（组长 / 前端 A）、李卓轩（前端 B）、张佳鹏（后端 A）、杨昀博（后端 B）、陈意（测试 / 部署 / 文档）

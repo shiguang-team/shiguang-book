@@ -74,6 +74,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import request from '../api'
 import BookCard from '../components/BookCard.vue'
 
@@ -108,6 +109,14 @@ function handleResize() {
 }
 
 async function load() {
+  if (
+    query.value.minPrice !== null &&
+    query.value.maxPrice !== null &&
+    query.value.minPrice > query.value.maxPrice
+  ) {
+    ElMessage.warning('最低价不能高于最高价')
+    return
+  }
   loading.value = true
   try {
     const params = { ...query.value }
@@ -177,7 +186,7 @@ onUnmounted(() => {
   width: 220px;
 }
 .dash {
-  color: #c0c4cc;
+  color: var(--sg-text-secondary, #c0c4cc);
 }
 .grid {
   display: grid;

@@ -5,12 +5,12 @@
     </div>
     <div class="actions">
       <el-button text size="small" @click="toggleTheme">{{ isDark ? '浅色模式' : '深色模式' }}</el-button>
-      <el-button text size="small" @click="$router.push('/wants')">求购专区</el-button>
-      <el-button type="primary" plain size="small" @click="$router.push('/publish')">发布书籍</el-button>
+      <el-button text size="small" :class="{ 'nav-active': route.path === '/wants' }" @click="$router.push('/wants')">求购专区</el-button>
+      <el-button type="primary" plain size="small" :class="{ 'nav-active': route.path === '/publish' }" @click="$router.push('/publish')">发布书籍</el-button>
       <template v-if="user">
-        <el-button text size="small" @click="$router.push('/favorites')">我的收藏</el-button>
+        <el-button text size="small" :class="{ 'nav-active': route.path === '/favorites' }" @click="$router.push('/favorites')">我的收藏</el-button>
         <el-badge :value="unreadCount" :hidden="unreadCount <= 0" :max="99" class="badge-wrap">
-          <el-button text size="small" @click="$router.push('/profile')">{{ user.nickname }}</el-button>
+          <el-button text size="small" :class="{ 'nav-active': route.path === '/profile' }" @click="$router.push('/profile')">{{ user.nickname }}</el-button>
         </el-badge>
         <el-button text size="small" @click="handleLogout">退出</el-button>
       </template>
@@ -45,8 +45,12 @@ function toggleTheme() {
 }
 
 function refreshUser() {
-  const raw = localStorage.getItem('user')
-  user.value = raw ? JSON.parse(raw) : null
+  try {
+    const raw = localStorage.getItem('user')
+    user.value = raw ? JSON.parse(raw) : null
+  } catch {
+    user.value = null
+  }
 }
 
 async function fetchUnreadCount() {
@@ -219,5 +223,9 @@ onUnmounted(() => {
 .badge-wrap :deep(.el-badge__content.is-fixed) {
   top: 4px;
   right: 6px;
+}
+.nav-active {
+  color: #c0392b;
+  font-weight: 600;
 }
 </style>

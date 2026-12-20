@@ -40,7 +40,7 @@
             :http-request="uploadCover"
             accept="image/png,image/jpeg,image/webp"
           >
-            <div class="upload-slot">+ 上传图片<br /><span>({{ imageList.length }}/5)</span></div>
+            <div class="upload-slot">{{ uploadLoading ? '上传中...' : '+ 上传图片' }}<br /><span>({{ imageList.length }}/5)</span></div>
           </el-upload>
         </div>
         <div class="upload-tip">最多上传 5 张实拍图（每张 2MB 以内），第一张默认作为封面</div>
@@ -52,6 +52,7 @@
         <el-button type="primary" :loading="loading" @click="submit">
           {{ editId ? '保存修改' : '发布' }}
         </el-button>
+        <el-button @click="$router.back()">取消</el-button>
       </el-form-item>
     </el-form>
   </el-card>
@@ -68,6 +69,7 @@ const route = useRoute()
 const formRef = ref()
 const loading = ref(false)
 const isbnLoading = ref(false)
+const uploadLoading = ref(false)
 const categories = ['教材', '考研', '课外', '其他']
 const imageList = ref([])
 
@@ -158,6 +160,7 @@ function uploadCover(options) {
   }
   const fd = new FormData()
   fd.append('file', options.file)
+  uploadLoading.value = true
   request
     .post('/upload', fd)
     .then((data) => {
@@ -168,6 +171,9 @@ function uploadCover(options) {
       }
     })
     .catch(() => {})
+    .finally(() => {
+      uploadLoading.value = false
+    })
 }
 
 function removeImage(idx) {
@@ -210,7 +216,7 @@ h2 {
 }
 .hint {
   margin-left: 10px;
-  color: #909399;
+  color: var(--sg-text-secondary, #909399);
   font-size: 13px;
 }
 .multi-upload {
@@ -224,7 +230,7 @@ h2 {
   height: 125px;
   border-radius: 6px;
   overflow: hidden;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--sg-border, #ebeef5);
 }
 .preview {
   width: 100%;
@@ -258,13 +264,13 @@ h2 {
 .upload-slot {
   width: 100px;
   height: 125px;
-  border: 1px dashed #dcdfe6;
+  border: 1px dashed var(--sg-border, #dcdfe6);
   border-radius: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #909399;
+  color: var(--sg-text-secondary, #909399);
   font-size: 12px;
   text-align: center;
   cursor: pointer;
@@ -277,6 +283,6 @@ h2 {
   width: 100%;
   margin-top: 6px;
   font-size: 12px;
-  color: #909399;
+  color: var(--sg-text-secondary, #909399);
 }
 </style>

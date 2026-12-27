@@ -1,7 +1,9 @@
 package com.shiguang.book.config;
 
 import com.shiguang.book.interceptor.JwtInterceptor;
+import com.shiguang.book.interceptor.RateLimitInterceptor;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -17,11 +19,18 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final JwtInterceptor jwtInterceptor;
 
+    @Autowired(required = false)
+    private RateLimitInterceptor rateLimitInterceptor;
+
     @Value("${shiguang.upload.dir}")
     private String uploadDir;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        if (rateLimitInterceptor != null) {
+            registry.addInterceptor(rateLimitInterceptor)
+                    .addPathPatterns("/api/auth/login", "/api/auth/register", "/api/upload");
+        }
         registry.addInterceptor(jwtInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns("/api/auth/**", "/api/ws/**");

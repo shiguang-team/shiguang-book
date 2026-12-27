@@ -15,6 +15,7 @@ public class JwtUtilTest {
         jwtUtil = new JwtUtil();
         ReflectionTestUtils.setField(jwtUtil, "secret", "shiguang-book-alpha-2026-secret-key-please-change-me");
         ReflectionTestUtils.setField(jwtUtil, "expireSeconds", 3600L);
+        ReflectionTestUtils.setField(jwtUtil, "strictSecret", false);
     }
 
     @Test
@@ -39,5 +40,26 @@ public class JwtUtilTest {
         String expired = jwtUtil.create(1001L);
         assertNull(jwtUtil.parse(expired));
         assertEquals(0L, jwtUtil.getExpirationMillis(expired));
+    }
+
+    @Test
+    void testIsWeakSecretDetectsDefaultAndShortSecrets() {
+        assertTrue(jwtUtil.isWeakSecret(null));
+        assertTrue(jwtUtil.isWeakSecret("short-key"));
+        assertTrue(jwtUtil.isWeakSecret(JwtUtil.DEFAULT_DEV_SECRET));
+        assertTrue(jwtUtil.isWeakSecret("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+        assertFalse(jwtUtil.isWeakSecret("SgBook#Prod!2026$CampusSecKey_9876543210"));
+    }
+
+    @Test
+    void testStrictSecretThrowsOnWeakOrShortKeyAndPassesStrongKey() {
+        ReflectionTestUtils.setField(jwtUtil, "strictSecret", true);
+        assertThrows(IllegalStateException.class, () -> jwtUtil.validateSecretOnStartup());
+
+        ReflectionTestUtils.setField(jwtUtil, "secret", "too-short");
+        assertThrows(IllegalStateException.class, () -> jwtUtil.validateSecretOnStartup());
+
+        ReflectionTestUtils.setField(jwtUtil, "secret", "SgBook#Prod!2026$CampusSecKey_9876543210");
+        assertDoesNotThrow(() -> jwtUtil.validateSecretOnStartup());
     }
 }

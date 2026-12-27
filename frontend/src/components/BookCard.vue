@@ -49,7 +49,7 @@ defineEmits(['select'])
   align-items: center;
   justify-content: center;
   font-size: 26px;
-  color: #c0392b;
+  color: var(--sg-accent, #c0392b);
   overflow: hidden;
 }
 .cover img {
@@ -60,7 +60,7 @@ defineEmits(['select'])
 .status-mask {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.52);
+  background: rgba(0, 0, 0, 0.56);
   color: #fff;
   display: flex;
   align-items: center;
@@ -71,6 +71,7 @@ defineEmits(['select'])
 .title {
   margin: 10px 0 6px;
   font-weight: 600;
+  color: var(--sg-text-primary, #303133);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -79,7 +80,7 @@ defineEmits(['select'])
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--sg-text-secondary, #909399);
+  color: var(--sg-text-secondary, #606266);
   font-size: 12px;
 }
 .bottom {
@@ -89,13 +90,13 @@ defineEmits(['select'])
   align-items: baseline;
 }
 .price {
-  color: #c0392b;
+  color: var(--sg-accent, #c0392b);
   font-size: 18px;
   font-weight: 700;
 }
 .seller,
 .deleted-tip {
   font-size: 12px;
-  color: var(--sg-text-secondary, #a8abb2);
+  color: var(--sg-text-muted, #909399);
 }
 </style>

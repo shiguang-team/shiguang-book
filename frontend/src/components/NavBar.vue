@@ -1,10 +1,17 @@
 <template>
   <el-header class="header">
-    <div class="brand" @click="$router.push('/')">
+    <div class="brand" role="button" tabindex="0" @click="$router.push('/')" @keyup.enter="$router.push('/')">
       拾光<span class="sub">校园二手书</span>
     </div>
     <div class="actions">
-      <el-button text size="small" @click="toggleTheme">{{ isDark ? '浅色模式' : '深色模式' }}</el-button>
+      <el-button
+        text
+        size="small"
+        :aria-label="isDark ? '切换为浅色模式' : '切换为深色模式'"
+        @click="toggleTheme"
+      >
+        {{ isDark ? '浅色模式' : '深色模式' }}
+      </el-button>
       <el-button text size="small" :class="{ 'nav-active': route.path === '/wants' }" @click="$router.push('/wants')">求购专区</el-button>
       <el-button type="primary" plain size="small" :class="{ 'nav-active': route.path === '/publish' }" @click="$router.push('/publish')">发布书籍</el-button>
       <template v-if="user">
@@ -99,6 +106,9 @@ function connectWebSocket() {
           if (msg.preview) {
             ElMessage.info(`收到新留言：${msg.preview}`)
           }
+        } else if (msg.type === 'WANT_MATCH' && msg.bookTitle) {
+          ElMessage.success(`求购匹配提醒：新上架《${msg.bookTitle}》符合你的求购《${msg.wantTitle}》`)
+          window.dispatchEvent(new Event('want-matched'))
         }
       } catch {
         // 忽略非 JSON 心跳帧
@@ -205,13 +215,13 @@ onUnmounted(() => {
 .brand {
   font-size: 20px;
   font-weight: 700;
-  color: #c0392b;
+  color: var(--sg-accent, #c0392b);
   cursor: pointer;
 }
 .brand .sub {
   font-size: 12px;
   font-weight: 400;
-  color: #909399;
+  color: var(--sg-text-muted, #909399);
   margin-left: 8px;
 }
 .actions {
@@ -225,7 +235,7 @@ onUnmounted(() => {
   right: 6px;
 }
 .nav-active {
-  color: #c0392b;
+  color: var(--sg-accent, #c0392b);
   font-weight: 600;
 }
 </style>

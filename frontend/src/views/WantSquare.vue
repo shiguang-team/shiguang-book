@@ -8,9 +8,29 @@
       <el-button type="primary" @click="openPublish">发布求购</el-button>
     </div>
 
+    <el-card v-if="myAlerts && myAlerts.totalMatchedWants > 0" shadow="never" class="alert-card">
+      <div class="alert-head">
+        <span>
+          智能匹配提醒：你有 <strong>{{ myAlerts.totalMatchedWants }}</strong> 条求购已找到
+          <strong>{{ myAlerts.totalMatchedBooks }}</strong> 本预算内在售教材
+        </span>
+      </div>
+      <div class="alert-items">
+        <el-tag
+          v-for="a in myAlerts.items"
+          :key="a.wantId"
+          type="success"
+          class="alert-tag"
+          @click="openAlertMatches(a)"
+        >
+          《{{ a.wantTitle }}》命中 {{ a.matchedCount }} 本 →
+        </el-tag>
+      </div>
+    </el-card>
+
     <el-card shadow="never" class="filter">
       <div class="filter-row">
-        <el-input v-model="query.keyword" placeholder="搜索求购书名或说明" clearable style="width: 220px" @keyup.enter="reload" />
+        <el-input v-model="query.keyword" placeholder="搜索求购书名或说明" clearable class="want-kw-input" @keyup.enter="reload" />
         <el-select v-model="query.category" placeholder="全部分类" clearable style="width: 115px" @change="reload">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
@@ -123,7 +143,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api'
@@ -136,6 +156,7 @@ const depts = ref([...defaultDepts])
 const list = ref([])
 const loading = ref(false)
 const onlyOpenFlag = ref(true)
+const myAlerts = ref(null)
 const query = ref({ page: 1, size: 20, keyword: '', category: '', dept: '' })
 
 const dialogVisible = ref(false)
@@ -170,6 +191,18 @@ async function loadDepts() {
     depts.value = remote.length > 0 ? remote : [...defaultDepts]
   } catch {
     depts.value = [...defaultDepts]
+  }
+}
+
+async function loadMyAlerts() {
+  if (!localStorage.getItem('token')) {
+    myAlerts.value = null
+    return
+  }
+  try {
+    myAlerts.value = await request.get('/wants/my-matches')
+  } catch {
+    myAlerts.value = null
   }
 }
 
@@ -224,12 +257,12 @@ async function submitWant() {
     if (editWantId.value) {
       await request.put(`/wants/${editWantId.value}`, form.value)
       ElMessage.success('求购已更新')
-    } else {
+} else {
       await request.post('/wants', form.value)
       ElMessage.success('求购发布成功')
     }
     dialogVisible.value = false
-    await Promise.all([loadDepts(), load()])
+    await Promise.all([loadDepts(), load(), loadMyAlerts()])
   } finally {
     submitting.value = false
   }
@@ -239,14 +272,14 @@ async function toggleStatus(item) {
   const next = item.status === 1 ? 0 : 1
   await request.put(`/wants/${item.id}/status`, null, { params: { status: next } })
   ElMessage.success(next === 0 ? '已标记为求到' : '已重新开启求购')
-  await Promise.all([loadDepts(), load()])
+  await Promise.all([loadDepts(), load(), loadMyAlerts()])
 }
 
 async function removeWant(id) {
   await ElMessageBox.confirm('确定删除这条求购记录吗？', '提示', { type: 'warning' })
   await request.delete(`/wants/${id}`)
   ElMessage.success('已删除')
-  await Promise.all([loadDepts(), load()])
+  await Promise.all([loadDepts(), load(), loadMyAlerts()])
 }
 
 async function openMatches(item) {
@@ -261,6 +294,13 @@ async function openMatches(item) {
   }
 }
 
+function openAlertMatches(alertItem) {
+  matchTitle.value = alertItem.wantTitle
+  matchedBooks.value = alertItem.books || []
+  matchLoading.value = false
+  matchVisible.value = true
+}
+
 function goBook(id) {
   matchVisible.value = false
   router.push(`/book/${id}`)
@@ -269,6 +309,12 @@ function goBook(id) {
 onMounted(() => {
   loadDepts()
   load()
+  loadMyAlerts()
+  window.addEventListener('want-matched', loadMyAlerts)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('want-matched', loadMyAlerts)
 })
 </script>
 
@@ -290,7 +336,27 @@ h2 {
 .sub {
   margin: 4px 0 0;
   font-size: 13px;
-  color: var(--sg-text-secondary, #909399);
+  color: var(--sg-text-muted, #909399);
+}
+.alert-card {
+  margin-bottom: 14px;
+  border-color: var(--sg-success-accent, #1d6f52);
+}
+.alert-head {
+  font-size: 13px;
+  color: var(--sg-text-primary, #303133);
+  margin-bottom: 8px;
+}
+.alert-head strong {
+  color: var(--sg-success-accent, #1d6f52);
+}
+.alert-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.alert-tag {
+  cursor: pointer;
 }
 .filter {
   margin-bottom: 16px;
@@ -300,6 +366,9 @@ h2 {
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+}
+.want-kw-input {
+  width: 220px;
 }
 .want-grid {
   display: grid;
@@ -312,13 +381,14 @@ h2 {
   align-items: center;
 }
 .budget {
-  color: #c0392b;
+  color: var(--sg-accent, #c0392b);
   font-weight: 700;
 }
 .want-title {
   margin: 10px 0 6px;
   font-size: 16px;
   font-weight: 600;
+  color: var(--sg-text-primary, #303133);
 }
 .want-tags {
   display: flex;
@@ -344,11 +414,12 @@ h2 {
 .foot-ops {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .buyer {
   font-size: 12px;
-  color: var(--sg-text-secondary, #909399);
+  color: var(--sg-text-muted, #909399);
 }
 .match-body {
   min-height: 80px;
@@ -379,7 +450,7 @@ h2 {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: var(--sg-text-secondary, #909399);
+  color: var(--sg-text-muted, #909399);
 }
 .match-right {
   display: flex;
@@ -388,8 +459,13 @@ h2 {
   flex: none;
 }
 .match-price {
-  color: #c0392b;
+  color: var(--sg-accent, #c0392b);
   font-size: 16px;
   font-weight: 700;
+}
+@media (max-width: 640px) {
+  .want-kw-input {
+    width: 100%;
+  }
 }
 </style>

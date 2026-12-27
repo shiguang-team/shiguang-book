@@ -1,5 +1,30 @@
 <template>
   <div>
+    <el-card v-if="statsOverview" shadow="never" class="stats-strip">
+      <div class="stats-inner">
+        <div class="stats-numbers">
+          <span>在售教材 <strong>{{ statsOverview.onSaleBookCount || 0 }}</strong> 本</span>
+          <span class="sep">·</span>
+          <span>求购中 <strong>{{ statsOverview.openWantCount || 0 }}</strong> 条</span>
+          <span class="sep">·</span>
+          <span>累计互动 <strong>{{ statsOverview.totalMessageCount || 0 }}</strong> 次</span>
+        </div>
+        <div v-if="statsOverview.deptStats?.length" class="stats-depts">
+          <span class="dept-label">活跃院系：</span>
+          <el-tag
+            v-for="d in statsOverview.deptStats.slice(0, 4)"
+            :key="d.dept"
+            size="small"
+            :type="query.dept === d.dept ? 'danger' : 'info'"
+            class="dept-pill"
+            @click="filterByDept(d.dept)"
+          >
+            {{ d.dept }} ({{ d.activityScore }})
+          </el-tag>
+        </div>
+      </div>
+    </el-card>
+
     <el-card shadow="never" class="filter">
       <div class="filter-row">
         <el-input
@@ -12,13 +37,13 @@
         <el-select v-model="query.category" placeholder="全部分类" clearable style="width: 115px" @change="reload">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="query.dept" placeholder="全部院系" clearable filterable allow-create default-first-option style="width: 150px" @change="reload">
+        <el-select v-model="query.dept" placeholder="全部院系" clearable filterable allow-create default-first-option style="width: 145px" @change="reload">
           <el-option v-for="d in depts" :key="d" :label="d" :value="d" />
         </el-select>
-        <el-input-number v-model="query.minPrice" :min="0" :controls="false" placeholder="最低价" style="width: 88px" />
+        <el-input-number v-model="query.minPrice" :min="0" :controls="false" placeholder="最低价" style="width: 84px" />
         <span class="dash">-</span>
-        <el-input-number v-model="query.maxPrice" :min="0" :controls="false" placeholder="最高价" style="width: 88px" />
-        <el-select v-model="query.sort" style="width: 135px" @change="reload">
+        <el-input-number v-model="query.maxPrice" :min="0" :controls="false" placeholder="最高价" style="width: 84px" />
+        <el-select v-model="query.sort" style="width: 132px" @change="reload">
           <el-option label="最新发布" value="newest" />
           <el-option label="价格从低到高" value="priceAsc" />
           <el-option label="价格从高到低" value="priceDesc" />
@@ -84,6 +109,7 @@ const depts = ref([])
 const list = ref([])
 const total = ref(0)
 const loading = ref(false)
+const statsOverview = ref(null)
 const isMobile = ref(window.innerWidth <= 640)
 const query = ref({
   page: 1,
@@ -102,6 +128,19 @@ async function loadDepts() {
   } catch {
     depts.value = []
   }
+}
+
+async function loadStats() {
+  try {
+    statsOverview.value = await request.get('/stats/overview')
+  } catch {
+    statsOverview.value = null
+  }
+}
+
+function filterByDept(dept) {
+  query.value.dept = query.value.dept === dept ? '' : dept
+  reload()
 }
 
 function handleResize() {
@@ -154,6 +193,7 @@ function reset() {
     sort: 'newest'
   }
   loadDepts()
+  loadStats()
   load()
 }
 
@@ -163,6 +203,7 @@ function go(id) {
 
 onMounted(() => {
   loadDepts()
+  loadStats()
   load()
   window.addEventListener('resize', handleResize)
 })
@@ -173,8 +214,40 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.stats-strip {
+  margin: 14px 0 0;
+}
+.stats-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--sg-text-secondary, #606266);
+}
+.stats-numbers strong {
+  color: var(--sg-accent, #c0392b);
+}
+.sep {
+  margin: 0 6px;
+  color: var(--sg-text-muted, #909399);
+}
+.stats-depts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dept-label {
+  font-size: 12px;
+  color: var(--sg-text-muted, #909399);
+}
+.dept-pill {
+  cursor: pointer;
+}
 .filter {
-  margin: 16px 0;
+  margin: 14px 0 16px;
 }
 .filter-row {
   display: flex;
@@ -186,7 +259,7 @@ onUnmounted(() => {
   width: 220px;
 }
 .dash {
-  color: var(--sg-text-secondary, #c0c4cc);
+  color: var(--sg-text-muted, #909399);
 }
 .grid {
   display: grid;

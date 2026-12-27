@@ -283,7 +283,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   font-size: 34px;
-  color: #c0392b;
+  color: var(--sg-accent, #c0392b);
   overflow: hidden;
 }
 .carousel-img {
@@ -315,14 +315,14 @@ onUnmounted(() => {
   color: var(--sg-text-primary, #303133);
 }
 .price {
-  color: #c0392b;
+  color: var(--sg-accent, #c0392b);
   font-size: 24px;
   font-weight: 700;
   margin-bottom: 10px;
 }
 .desc {
   margin-top: 12px;
-  color: var(--sg-text-primary, #606266);
+  color: var(--sg-text-secondary, #606266);
   line-height: 1.7;
   word-break: break-word;
 }
@@ -344,11 +344,11 @@ onUnmounted(() => {
 }
 .text {
   flex: 1;
-  color: var(--sg-text-primary, #606266);
+  color: var(--sg-text-secondary, #606266);
   word-break: break-word;
 }
 .time {
-  color: var(--sg-text-secondary, #909399);
+  color: var(--sg-text-muted, #909399);
   font-size: 12px;
 }
 .form {

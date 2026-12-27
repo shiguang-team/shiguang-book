@@ -8,9 +8,12 @@ import com.shiguang.book.dto.BookQuery;
 import com.shiguang.book.entity.Book;
 import com.shiguang.book.entity.Favorite;
 import com.shiguang.book.entity.User;
+import com.shiguang.book.entity.WantBook;
 import com.shiguang.book.mapper.BookMapper;
 import com.shiguang.book.mapper.FavoriteMapper;
 import com.shiguang.book.mapper.UserMapper;
+import com.shiguang.book.mapper.WantBookMapper;
+import com.shiguang.book.websocket.MessageWebSocketHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -35,6 +38,12 @@ public class BookService {
 
     @Autowired(required = false)
     private FavoriteMapper favoriteMapper;
+
+    @Autowired(required = false)
+    private WantBookMapper wantBookMapper;
+
+    @Autowired(required = false)
+    private MessageWebSocketHandler messageWebSocketHandler;
 
     /** 首页列表 / 多条件分页检索 */
     public Page<Book> page(BookQuery q) {
@@ -105,6 +114,7 @@ public class BookService {
         book.setCreatedAt(LocalDateTime.now());
         book.setUpdatedAt(LocalDateTime.now());
         bookMapper.insert(book);
+        notifyMatchingBuyers(book);
         return book;
     }
 
@@ -144,10 +154,11 @@ public class BookService {
                 .eq(Book::getSellerId, uid)
                 .orderByDesc(Book::getCreatedAt));
         fillSeller(list);
+        fillFavoriteCount(list);
         return list;
     }
 
-/** 动态获取当前在售书籍涉及的卖家院系列表（去重排序） */
+    /** 动态获取当前在售书籍涉及的卖家院系列表（去重排序） */
     public List<String> listDepts() {
         List<Book> onSaleBooks = bookMapper.selectList(
                 new LambdaQueryWrapper<Book>()
@@ -170,6 +181,34 @@ public class BookService {
                 .distinct()
                 .sorted()
                 .collect(Collectors.toList());
+    }
+
+    private void notifyMatchingBuyers(Book book) {
+        if (wantBookMapper == null || messageWebSocketHandler == null || book == null) {
+            return;
+        }
+        try {
+            List<WantBook> openWants = wantBookMapper.selectList(
+                    new LambdaQueryWrapper<WantBook>().eq(WantBook::getStatus, 1));
+            if (openWants == null || openWants.isEmpty()) {
+                return;
+            }
+            for (WantBook want : openWants) {
+                if (Objects.equals(want.getBuyerId(), book.getSellerId())) {
+                    continue;
+                }
+                if (want.getMaxPrice() != null && book.getPrice() != null
+                        && book.getPrice().compareTo(want.getMaxPrice()) > 0) {
+                    continue;
+                }
+                if (WantBookService.scoreCandidate(want, book) > 0) {
+                    messageWebSocketHandler.pushWantMatch(
+                            want.getBuyerId(), want.getId(), want.getTitle(), book.getId(), book.getTitle());
+                }
+            }
+        } catch (Exception ignored) {
+            // 通知失败不影响书籍发布主流程
+        }
     }
 
     private Book mustOwn(Long uid, Long id) {

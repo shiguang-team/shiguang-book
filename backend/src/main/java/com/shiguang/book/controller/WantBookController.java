@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/wants")
@@ -41,6 +42,12 @@ public class WantBookController {
     @GetMapping("/mine")
     public Result<List<WantBook>> mine(HttpServletRequest request) {
         return Result.ok(wantBookService.mine(CurrentUser.get(request)));
+    }
+
+    /** 当前登录用户的求购智能匹配提醒列表（#51） */
+    @GetMapping("/my-matches")
+    public Result<Map<String, Object>> myMatches(HttpServletRequest request) {
+        return Result.ok(wantBookService.myMatchAlerts(CurrentUser.get(request)));
     }
 
     /** 动态获取求购专区涉及的院系列表（#46） */

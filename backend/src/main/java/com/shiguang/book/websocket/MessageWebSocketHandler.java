@@ -21,8 +21,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 实时站内信 WebSocket 处理器（Beta #33）。
- * 替代 30 秒轮询，在收到新留言或全量已读时实时推送未读角标数。
+ * 实时站内信与求购匹配提醒 WebSocket 处理器（Beta #33 / Gamma #51）。
  */
 @Slf4j
 @Component
@@ -74,17 +73,35 @@ public class MessageWebSocketHandler extends TextWebSocketHandler {
     }
 
     public void pushUnreadUpdate(Long userId, long unreadCount, String preview) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", "UNREAD_COUNT");
+        payload.put("unreadCount", unreadCount);
+        if (preview != null) {
+            payload.put("preview", preview.length() > 30 ? preview.substring(0, 30) + "..." : preview);
+        }
+        sendPayloadToUser(userId, payload);
+    }
+
+    /** 当有新上架书籍命中求购需求时，向求购买家推送实时提醒（#51） */
+    public void pushWantMatch(Long buyerId, Long wantId, String wantTitle, Long bookId, String bookTitle) {
+        if (buyerId == null) {
+            return;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", "WANT_MATCH");
+        payload.put("wantId", wantId);
+        payload.put("wantTitle", wantTitle);
+        payload.put("bookId", bookId);
+        payload.put("bookTitle", bookTitle);
+        sendPayloadToUser(buyerId, payload);
+    }
+
+    private void sendPayloadToUser(Long userId, Map<String, Object> payload) {
         Set<WebSocketSession> sessions = userSessions.get(userId);
         if (sessions == null || sessions.isEmpty()) {
             return;
         }
         try {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("type", "UNREAD_COUNT");
-            payload.put("unreadCount", unreadCount);
-            if (preview != null) {
-                payload.put("preview", preview.length() > 30 ? preview.substring(0, 30) + "..." : preview);
-            }
             String json = objectMapper.writeValueAsString(payload);
             for (WebSocketSession s : sessions) {
                 if (!s.isOpen()) {
@@ -98,7 +115,7 @@ public class MessageWebSocketHandler extends TextWebSocketHandler {
                 }
             }
         } catch (Exception e) {
-            log.warn("推送 WebSocket 未读消息失败: uid={}", userId, e);
+            log.warn("推送 WebSocket 消息失败: uid={}", userId, e);
         }
     }
 

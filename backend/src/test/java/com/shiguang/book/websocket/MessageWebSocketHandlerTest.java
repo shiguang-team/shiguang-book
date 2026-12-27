@@ -73,4 +73,25 @@ public class MessageWebSocketHandlerTest {
         handler.afterConnectionClosed(session, CloseStatus.NORMAL);
         assertEquals(0, handler.onlineSessionCount(42L));
     }
+
+    @Test
+    void testPushWantMatchSendsPayloadToOpenSession() throws Exception {
+        WebSocketSession session = mock(WebSocketSession.class);
+        Map<String, Object> attrs = new HashMap<>();
+        when(session.getUri()).thenReturn(new URI("ws://localhost/api/ws/messages?token=buyer-jwt"));
+        when(session.getAttributes()).thenReturn(attrs);
+        when(session.getId()).thenReturn("s-2");
+        when(session.isOpen()).thenReturn(true);
+        when(tokenBlacklistService.isBlacklisted("buyer-jwt")).thenReturn(false);
+        when(jwtUtil.parse("buyer-jwt")).thenReturn(77L);
+
+        handler.afterConnectionEstablished(session);
+        handler.pushWantMatch(77L, 5L, "编译原理", 101L, "编译原理（第2版）");
+
+        ArgumentCaptor<TextMessage> captor = ArgumentCaptor.forClass(TextMessage.class);
+        verify(session).sendMessage(captor.capture());
+        String payload = captor.getValue().getPayload();
+        assertTrue(payload.contains("\"type\":\"WANT_MATCH\""));
+        assertTrue(payload.contains("\"bookId\":101"));
+    }
 }

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -136,7 +137,7 @@ public class WantBookService {
         wantBookMapper.deleteById(id);
     }
 
-    /** 根据求购需求智能匹配当前在售书籍（#41 / #46 增强英文缩写别名召回） */
+    /** 根据求购需求智能匹配当前在售书籍（#41 / #46） */
     public List<Book> matchBooks(Long wantId) {
         WantBook want = wantBookMapper.selectById(wantId);
         if (want == null) {
@@ -150,24 +151,86 @@ public class WantBookService {
         if (candidates == null || candidates.isEmpty()) {
             return Collections.emptyList();
         }
+        List<Book> matched = rankMatches(want, candidates, 5);
+        fillBookSeller(matched);
+        return matched;
+    }
 
+    /** 获取当前登录用户处于「求购中」的智能匹配汇总提醒（#51） */
+    public Map<String, Object> myMatchAlerts(Long uid) {
+        List<WantBook> myOpenWants = wantBookMapper.selectList(new LambdaQueryWrapper<WantBook>()
+                .eq(WantBook::getBuyerId, uid)
+                .eq(WantBook::getStatus, 1)
+                .orderByDesc(WantBook::getCreatedAt));
+        if (myOpenWants == null || myOpenWants.isEmpty()) {
+            return emptyAlertsResult();
+        }
+        List<Book> onSale = bookMapper.selectList(new LambdaQueryWrapper<Book>().eq(Book::getStatus, 1));
+        if (onSale == null || onSale.isEmpty()) {
+            return emptyAlertsResult();
+        }
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        List<Book> allMatchedBooks = new ArrayList<>();
+        for (WantBook want : myOpenWants) {
+            List<Book> candidates = onSale.stream()
+                    .filter(b -> !Objects.equals(b.getSellerId(), uid))
+                    .filter(b -> want.getMaxPrice() == null
+                            || (b.getPrice() != null && b.getPrice().compareTo(want.getMaxPrice()) <= 0))
+                    .collect(Collectors.toList());
+            List<Book> matched = rankMatches(want, candidates, 3);
+            if (!matched.isEmpty()) {
+                allMatchedBooks.addAll(matched);
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("wantId", want.getId());
+                entry.put("wantTitle", want.getTitle());
+                entry.put("maxPrice", want.getMaxPrice());
+                entry.put("matchedCount", matched.size());
+                entry.put("books", matched);
+                items.add(entry);
+            }
+        }
+        fillBookSeller(allMatchedBooks);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("totalMatchedWants", items.size());
+        res.put("totalMatchedBooks", allMatchedBooks.size());
+        res.put("items", items);
+        return res;
+    }
+
+    public static int scoreCandidate(WantBook want, Book book) {
+        if (want == null || book == null) {
+            return 0;
+        }
         String coreTitle = normalizeTitle(want.getTitle());
         List<String> aliases = extractAliases(want.getTitle());
-        List<Book> matched = candidates.stream()
+        return scoreMatch(want, coreTitle, aliases, book);
+    }
+
+    private List<Book> rankMatches(WantBook want, List<Book> candidates, int limit) {
+        String coreTitle = normalizeTitle(want.getTitle());
+        List<String> aliases = extractAliases(want.getTitle());
+        return candidates.stream()
                 .map(b -> Map.entry(b, scoreMatch(want, coreTitle, aliases, b)))
                 .filter(e -> e.getValue() > 0)
                 .sorted(Comparator.<Map.Entry<Book, Integer>>comparingInt(Map.Entry::getValue).reversed()
                         .thenComparing(e -> e.getKey().getConditionLevel() == null ? 0 : e.getKey().getConditionLevel(),
                                 Comparator.reverseOrder()))
-                .limit(5)
+                .limit(limit)
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toList());
-
-        fillBookSeller(matched);
-        return matched;
     }
 
-    private int scoreMatch(WantBook want, String coreTitle, List<String> aliases, Book book) {
+    private Map<String, Object> emptyAlertsResult() {
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("totalMatchedWants", 0);
+        res.put("totalMatchedBooks", 0);
+        res.put("items", Collections.emptyList());
+        return res;
+    }
+
+    private static int scoreMatch(WantBook want, String coreTitle, List<String> aliases, Book book) {
         int score = 0;
         String rawLower = book.getTitle() == null ? "" : book.getTitle().toLowerCase(Locale.ROOT);
         String bTitle = normalizeTitle(book.getTitle());
@@ -199,7 +262,7 @@ public class WantBookService {
         return score;
     }
 
-    private List<String> extractAliases(String title) {
+    private static List<String> extractAliases(String title) {
         if (!StringUtils.hasText(title)) {
             return Collections.emptyList();
         }
@@ -211,7 +274,7 @@ public class WantBookService {
         return aliases;
     }
 
-    private String normalizeTitle(String title) {
+    private static String normalizeTitle(String title) {
         if (!StringUtils.hasText(title)) return "";
         return title.replaceAll("[（(].*?[）)]", "")
                 .replaceAll("[\\s·：:第版0-9]+", "")

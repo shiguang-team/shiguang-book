@@ -130,6 +130,21 @@ public class MessageService {
         messageMapper.deleteById(id);
     }
 
+    /** 清理当前用户与指定对端在某本书下的会话记录（#48） */
+    public long deleteConversation(Long uid, Long bookId, Long peerId) {
+        if (bookId == null || peerId == null) {
+            throw new BizException(400, "书籍 id 和会话对端 id 不能为空");
+        }
+        int deleted = messageMapper.delete(new LambdaQueryWrapper<Message>()
+                .eq(Message::getBookId, bookId)
+                .and(w -> w.and(a -> a.eq(Message::getSenderId, uid).eq(Message::getReceiverId, peerId))
+                        .or(b -> b.eq(Message::getSenderId, peerId).eq(Message::getReceiverId, uid))));
+        if (messageWebSocketHandler != null) {
+            messageWebSocketHandler.pushUnreadUpdate(uid, unreadCount(uid), null);
+        }
+        return deleted;
+    }
+
     /** 我收到的留言（个人中心） */
     public List<Message> received(Long uid) {
         List<Message> list = messageMapper.selectList(new LambdaQueryWrapper<Message>()

@@ -51,6 +51,15 @@ public class MessageController {
         return Result.ok();
     }
 
+    /** 清理指定会话消息（#48） */
+    @DeleteMapping("/conversations")
+    public Result<Map<String, Long>> deleteConversation(HttpServletRequest request,
+                                                        @RequestParam Long bookId,
+                                                        @RequestParam Long peerId) {
+        long deleted = messageService.deleteConversation(CurrentUser.get(request), bookId, peerId);
+        return Result.ok(Map.of("deleted", deleted));
+    }
+
     @GetMapping("/received")
     public Result<List<Message>> received(HttpServletRequest request) {
         return Result.ok(messageService.received(CurrentUser.get(request)));

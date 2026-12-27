@@ -1,6 +1,6 @@
 # 拾光二手书（shiguang-book）—— 校园二手书交易平台
 
-基于前后端分离架构的校园二手教材与图书交易平台（**Beta v0.3**），在 Alpha 核心交易链路基础上，完成了 WebSocket 实时推送、多图轮播、ISBN 教材识别、院系筛选、校园求购与智能匹配、会话聚合快捷回复、全站暗黑模式及轻量健康监控等特性交付。
+基于前后端分离架构的校园二手教材与图书交易平台（**Gamma v0.4**），在 Alpha 核心交易链路基础上，完成了 WebSocket 实时推送、多图轮播、ISBN 教材识别、院系筛选、校园求购与智能匹配、会话聚合快捷回复、全站暗黑模式及轻量健康监控等特性交付。
 
 ## 核心功能
 - **账号与安全**：手机号注册登录、JWT 鉴权、连续 5 次密码错误锁定 10 分钟、基于内存黑名单的退出注销、多标签页 `storage` 登录态同步。
@@ -9,7 +9,7 @@
 - **体验与可观测性**：公共卡片组件 `BookCard.vue`、全站浅/深暗黑模式一键切换与持久化、移动端 `375px / 414px` 响应式适配、2C2G 轻量级系统健康探活端点 `GET /api/health`。
 
 ## 技术栈
-- **后端**：Java 17 + Spring Boot 3.2.5 + Spring WebSocket + MyBatis-Plus 3.5.5 + MySQL 8.0 + JJWT 0.11.5 + JUnit 5 + Mockito + JaCoCo 0.8.12（13 个测试类共 64 条单元测试）
+- **后端**：Java 17 + Spring Boot 3.2.5 + Spring WebSocket + MyBatis-Plus 3.5.5 + MySQL 8.0 + JJWT 0.11.5 + JUnit 5 + Mockito + JaCoCo 0.8.12（22 个测试类共 99 条单元测试）
 - **前端**：Vue 3 + Vite 5 + Vue Router 4 + Axios + Element Plus（含暗黑模式主题变量）
 - **部署**：Docker + Docker Compose + Nginx 1.25（针对 2C2G 环境定向调优：JVM `-Xmx512m`、MySQL `128M` 缓冲池）
 
@@ -26,7 +26,7 @@ docker compose up -d --build
 启动完成后：
 - **访问地址**：`http://localhost`（Nginx 监听 **80** 端口，反代 `/api/` 与 `/api/ws/` 至后端 `8080` 端口，并直读托管 `/files/` 上传图片）
 - **健康检查**：`http://localhost/api/health`（返回数据库连通性、黑名单计数与 JVM 堆内存水位）
-- **构建门禁**：`backend/Dockerfile` 打包阶段会自动运行全部 64 条 JUnit 5 单元测试，全部通过后才会生成后端运行镜像。
+- **构建门禁**：`backend/Dockerfile` 打包阶段会自动运行全部 99 条 JUnit 5 单元测试，全部通过后才会生成后端运行镜像。
 
 ### 导入 12 本带封面演示教材（可选）
 后端首次启动数据库为空时，会通过 `DataInitializer` 自动写入 3 个账号与 8 本基础演示书；如需加载含封面图、ISBN 与求购样例的 Beta v0.3 演示数据集，可执行：
@@ -85,7 +85,7 @@ docker exec shiguang-backend chmod -R 755 /app/upload/demo
 - 数据库与安全设计：[docs/er-and-security.md](docs/er-and-security.md)
 - 前端结构与交互规范：[docs/frontend-spec.md](docs/frontend-spec.md)
 - Alpha / Beta / Gamma 测试报告：[alpha](docs/test/alpha-test-report.md) · [beta](docs/test/beta-test-report.md) · [gamma](docs/test/gamma-test-report.md)
-- Gamma 接口回归用例集（78 条）：[docs/test/gamma-api-cases.md](docs/test/gamma-api-cases.md)
+- Gamma 接口回归用例集（88 条）：[docs/test/gamma-api-cases.md](docs/test/gamma-api-cases.md)
 - 演示流程指引：[docs/test/demo-script.md](docs/test/demo-script.md)
 - 工程实践总结：[docs/se-methods-summary.md](docs/se-methods-summary.md)
 ## 五、团队成员与冲刺博客
